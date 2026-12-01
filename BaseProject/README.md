@@ -9,8 +9,7 @@ the visualization. The mesa model uses flask to serve different endpoints that
 are used to obtain information from the mesa simulation. The visualization with
 WebGL uses a Vite server to host the client application.
 
-It is primarily used to visualize the **Random Agents** model, but the logic
-can be extended to visualize the **TrafficBackend** simulation.
+It is primarily used to visualize the **TrafficBackend** simulation.
 
 ---
 
@@ -44,11 +43,11 @@ You need a simulation running that provides data:
 2.  Activate your environment:
     * Windows: `.\.agents\Scripts\Activate`
     * Mac/Linux: `source .agents/bin/activate`
-3.  Navigate to the `Backend` folder.
+3.  Navigate to the `TrafficBackend` folder.
 4.  Run the flask server:
 
 ```bash
-python agents_server.py
+python city_server.py
 ```
 
 - The script is listening to port 8585 (http://localhost:8585).
@@ -74,7 +73,7 @@ After you have correctly configured Docker in your computer, you can start the s
 
 ### Step 1: Start the Python Backend
 
-1. Navigate to the `Backend` folder.
+1. Navigate to the `TrafficBackend` folder.
 2. Create a Docker image:
     ```bash
     docker build -t tc2008b_backend .

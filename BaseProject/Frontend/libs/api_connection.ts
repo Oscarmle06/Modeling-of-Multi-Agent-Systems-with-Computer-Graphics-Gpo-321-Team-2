@@ -8,7 +8,7 @@
 
 'use strict';
 
-import { randomColor } from '../libs/color.ts';
+import { randomColor, type Color } from '../libs/color.ts';
 import { Object3DProgram } from './object3d_multi_shader';
 import { Scene } from '../libs/scene_multi_shader.js';
 
@@ -18,6 +18,26 @@ const agent_server_uri = "http://localhost:8585/";
 // Initialize arrays to store agents and obstacles
 export const agents: Object3DProgram[] = [];
 export const obstacles: Object3DProgram[] = [];
+// Cells of the map (roads, buildings, traffic lights, destinations)
+export const mapCells: Object3DProgram[] = [];
+// Size of the map, set by getMap
+export const mapSize = { width: 0, height: 0 };
+
+// Color and size (x, y, z) of each type of cell
+const cellStyle: Record<string, { color: Color, scale: [number, number, number] }> = {
+    Road: { color: [0.2, 0.2, 0.2, 1], scale: [1, 0.1, 1] },
+    Obstacle: { color: [0.55, 0.55, 0.6, 1], scale: [0.9, 1.5, 0.9] },
+    Destination: { color: [0.2, 0.8, 0.3, 1], scale: [0.9, 0.2, 0.9] },
+    Traffic_Light: { color: [1, 0.9, 0.1, 1], scale: [0.5, 1, 0.5] },
+};
+
+// Color of the roads, one for each direction
+const roadColors: Record<string, Color> = {
+    Right: [0.2, 0.55, 0.9, 1],
+    Left: [0.95, 0.6, 0.15, 1],
+    Up: [0.6, 0.4, 0.85, 1],
+    Down: [0.2, 0.75, 0.65, 1],
+};
 
 // Define the data object to send to the server
 const initData = {
@@ -140,6 +160,41 @@ export async function getObstacles(
 
     } catch (error) {
         // Log any errors that occur during the request
+        console.log(error);
+    }
+}
+
+/*
+ * Retrieves the map from the server and creates one object per cell.
+ */
+export async function getMap(
+    scene: Scene,
+    name: string,
+) {
+    try {
+        let response = await fetch(agent_server_uri + "getMap");
+
+        if (response.ok) {
+            let result = await response.json();
+            mapSize.width = result.width;
+            mapSize.height = result.height;
+
+            for (const cell of result.cells) {
+                const style = cellStyle[cell.type];
+                const color = cell.type == "Road"
+                    ? roadColors[cell.direction] : style.color;
+
+                const newCell = scene.duplicateObject(
+                    name + "map" + mapCells.length, name, color);
+                newCell.transforms.s.x = style.scale[0];
+                newCell.transforms.s.y = style.scale[1];
+                newCell.transforms.s.z = style.scale[2];
+                newCell.setPosition(cell.x, style.scale[1] / 2, cell.z);
+                mapCells.push(newCell);
+            }
+        }
+
+    } catch (error) {
         console.log(error);
     }
 }
