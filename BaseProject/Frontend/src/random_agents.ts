@@ -5,7 +5,7 @@
  * The scene shows colored cubes.
  *
  * Requires running the server from the TC2008B repo:
- * TC2008B/BaseProject/Backend/agents_server.py
+ * TC2008B/BaseProject/TrafficBackend/city_server.py
  *
  * Gilberto Echeverria
  * 2026-09-04
@@ -24,8 +24,8 @@ import { Camera3D } from '../libs/camera3d.ts';
 import { cubeFaceColors } from '../libs/shapes.ts';
 
 // Functions and arrays for the communication with the API
-import { agents, obstacles, initAgentsModel,
-         update, getAgents, getObstacles } from '../libs/api_connection.js';
+import { agents, mapCells, mapSize, initAgentsModel,
+         update, getAgents, getMap } from '../libs/api_connection.js';
 
 // Define the shader code, using GLSL 3.00
 import vsColorGLSL from '../assets/shaders/vs_color.glsl?raw';
@@ -139,7 +139,7 @@ class APIConnectionScene extends Scene {
         this.camera.checkKeys();
         const viewProjectionMatrix = this.camera.setupViewProjection(gl);
 
-        this.renderObstacles(viewProjectionMatrix, deltaTime);
+        this.renderMap(viewProjectionMatrix, deltaTime);
         this.renderAgents(viewProjectionMatrix, deltaTime);
 
         // Update the scene after the elapsed duration
@@ -153,11 +153,11 @@ class APIConnectionScene extends Scene {
         return 0;
     }
 
-    renderObstacles(
+    renderMap(
         viewProjectionMatrix: Mat4,
         deltaTime: number
     ): void {
-        for (const object of obstacles) {
+        for (const object of mapCells) {
                 this.prepareObject(object, viewProjectionMatrix);
         }
 
@@ -202,9 +202,13 @@ async function main(): Promise<number> {
     // Initialize the agents model
     await initAgentsModel();
 
-    // Get the agents and obstacles
+    // Get the agents and the map
     await getAgents(scene, 'cube');
-    await getObstacles(scene, 'cube');
+    await getMap(scene, 'cube');
+
+    // Center the camera on the map
+    scene.camera.panOffset = [mapSize.width / 2, 0, mapSize.height / 2];
+    scene.camera.distance = Math.max(mapSize.width, mapSize.height);
 
     scene.setupUI();
     scene.draw(0);

@@ -121,6 +121,37 @@ def getObstacles():
             return jsonify({"message": "Error with obstacle positions"}), 500
 
 
+# This route will be used to get the whole map (static, requested once)
+@app.route("/getMap", methods=["GET"])
+@cross_origin()
+def getMap():
+    global cityModel
+
+    if request.method == "GET":
+        try:
+            cells = []
+            for cell in cityModel.grid.all_cells:
+                for a in cell.agents:
+                    # z is the row of the map file, so the map looks like the file
+                    item = {
+                        "x": cell.coordinate[0],
+                        "z": cityModel.height - 1 - cell.coordinate[1],
+                        "type": type(a).__name__,
+                    }
+                    if isinstance(a, Road):
+                        item["direction"] = a.direction
+                    elif isinstance(a, Traffic_Light):
+                        item["state"] = a.state
+                    cells.append(item)
+
+            return jsonify(
+                {"width": cityModel.width, "height": cityModel.height, "cells": cells}
+            )
+        except Exception as e:
+            print(e)
+            return jsonify({"message": "Error with the map"}), 500
+
+
 # This route will be used to update the model
 @app.route("/update", methods=["GET"])
 @cross_origin()
