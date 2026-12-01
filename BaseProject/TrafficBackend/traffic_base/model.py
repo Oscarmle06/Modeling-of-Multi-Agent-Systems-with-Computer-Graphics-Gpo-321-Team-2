@@ -2,6 +2,10 @@ from mesa import Model
 from mesa.discrete_space import OrthogonalMooreGrid
 from .agent import *
 import json
+import os
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+CITY_FILES_DIR = os.path.join(os.path.dirname(BASE_DIR), "city_files")
 
 
 class CityModel(Model):
@@ -11,20 +15,22 @@ class CityModel(Model):
     Args:
         N: Number of agents in the simulation
         seed: Random seed for the model
+        map_name: Map file name inside city_files (default: 2021_base.txt)
     """
 
-    def __init__(self, N, seed=42):
+    def __init__(self, N, seed=42, map_name="2021_base.txt"):
 
         super().__init__(seed=seed)
 
         # Load the map dictionary. The dictionary maps the characters in the map file to the corresponding agent.
-        dataDictionary = json.load(open("city_files/mapDictionary.json"))
+        with open(os.path.join(CITY_FILES_DIR, "mapDictionary.json")) as dictFile:
+            dataDictionary = json.load(dictFile)
 
         self.num_agents = N
         self.traffic_lights = []
 
         # Load the map file. The map file is a text file where each character represents an agent.
-        with open("city_files/2025_base.txt") as baseFile:
+        with open(os.path.join(CITY_FILES_DIR, map_name)) as baseFile:
             lines = baseFile.readlines()
             self.width = len(lines[0].strip())
             self.height = len(lines)
@@ -43,7 +49,7 @@ class CityModel(Model):
                         agent = Road(self, cell, dataDictionary[col])
 
                     elif col in ["S", "s"]:
-                        agent = Traffic_Light(
+                        agent = Flower(
                             self,
                             cell,
                             False if col == "S" else True,
@@ -55,7 +61,7 @@ class CityModel(Model):
                         agent = Obstacle(self, cell)
 
                     elif col == "D":
-                        agent = Destination(self, cell)
+                        agent = Beehive(self, cell)
 
         self.running = True
 
