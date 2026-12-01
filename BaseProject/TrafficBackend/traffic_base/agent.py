@@ -1,12 +1,12 @@
 from mesa.discrete_space import CellAgent, FixedAgent
 
-class Car(CellAgent):
+class Bee(CellAgent):
     """
-    Agent that moves randomly.
+    Bee agent. It is the vehicle of the simulation.
     """
     def __init__(self, model, cell):
         """
-        Creates a new random agent.
+        Creates a new bee.
         Args:
             model: Model reference for the agent
             cell: The initial position of the agent
@@ -20,23 +20,29 @@ class Car(CellAgent):
         """
         pass
 
-class Traffic_Light(FixedAgent):
+class Flower(FixedAgent):
     """
-    Traffic light. Where the traffic lights are in the grid.
+    Flower agent. Replaces the traffic light: when the state is False (red)
+    the flower is visible and bees stop; when True (green) it is invisible.
     """
     def __init__(self, model, cell, state = False, timeToChange = 10):
         """
-        Creates a new Traffic light.
+        Creates a new flower.
         Args:
             model: Model reference for the agent
             cell: The initial position of the agent
-            state: Whether the traffic light is green or red
+            state: True = green, False = red
             timeToChange: After how many step should the traffic light change color 
         """
         super().__init__(model)
         self.cell = cell
         self.state = state
         self.timeToChange = timeToChange
+
+    @property
+    def visible(self):
+        """True when the light is red (state False): the flower is shown."""
+        return not self.state
 
     def step(self):
         """ 
@@ -45,13 +51,13 @@ class Traffic_Light(FixedAgent):
         if self.model.steps % self.timeToChange == 0:
             self.state = not self.state
 
-class Destination(FixedAgent):
+class Beehive(FixedAgent):
     """
-    Destination agent. Where each car should go.
+    Beehive agent. Where each bee should go.
     """
     def __init__(self, model, cell):
         """
-        Creates a new destination agent
+        Creates a new beehive agent
         Args:
             model: Model reference for the agent
             cell: The initial position of the agent

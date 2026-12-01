@@ -61,7 +61,7 @@ def getAgents():
         # The y coordinate is set to 1, since the agents are in a 3D world. The z coordinate corresponds to the row (y coordinate) of the grid in mesa.
         try:
             agentCells = cityModel.grid.all_cells.select(
-                lambda cell: any(isinstance(obj, Car) for obj in cell.agents)
+                lambda cell: any(isinstance(obj, Bee) for obj in cell.agents)
             ).cells
             # print(f"CELLS: {agentCells}")
 
@@ -69,7 +69,7 @@ def getAgents():
                 (cell.coordinate, agent)
                 for cell in agentCells
                 for agent in cell.agents
-                if isinstance(agent, Car)
+                if isinstance(agent, Bee)
             ]
             # print(f"AGENTS: {agents}")
 
