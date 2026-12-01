@@ -92,6 +92,25 @@ export async function initAgentsModel() {
 }
 
 /*
+ * Sends new settings (spawnEvery and/or beesPerSpawn) to the running model.
+ */
+export async function setSettings(settings: { spawnEvery?: number; beesPerSpawn?: number }) {
+    try {
+        let response = await fetch(agent_server_uri + "settings", {
+            method: 'POST',
+            headers: { 'Content-Type':'application/json' },
+            body: JSON.stringify(settings)
+        });
+        if (response.ok) {
+            let result = await response.json();
+            console.log(result.message);
+        }
+    } catch (error) {
+        console.log(error);
+    }
+}
+
+/*
  * Retrieves the current positions of all agents from the agent server.
  */
 export async function getAgents(

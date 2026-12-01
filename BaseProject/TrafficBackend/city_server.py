@@ -55,6 +55,24 @@ def initModel():
     )
 
 
+# This route changes the settings of the running model without restarting it.
+# Expects a POST with JSON, any of: {"spawnEvery": 1..100, "beesPerSpawn": 1..10}
+# The sliders in the frontend already keep the values in range.
+@app.route("/settings", methods=["POST"])
+@cross_origin()
+def updateSettings():
+    global cityModel
+    spawnEvery = request.json.get("spawnEvery")
+    if spawnEvery is not None:
+        cityModel.spawn_every = spawnEvery
+
+    beesPerSpawn = request.json.get("beesPerSpawn")
+    if beesPerSpawn is not None:
+        cityModel.bees_per_spawn = beesPerSpawn
+
+    return jsonify({"message": "Settings updated."})
+
+
 # This route will be used to get the positions of the agents
 @app.route("/getAgents", methods=["GET"])
 @cross_origin()

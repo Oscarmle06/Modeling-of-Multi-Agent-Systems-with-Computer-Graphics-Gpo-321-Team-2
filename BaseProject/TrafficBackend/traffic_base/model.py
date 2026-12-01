@@ -3,6 +3,7 @@ from mesa.discrete_space import OrthogonalMooreGrid
 from .agent import *
 import json
 import os
+import networkx as nx
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 CITY_FILES_DIR = os.path.join(os.path.dirname(BASE_DIR), "city_files")
@@ -18,10 +19,11 @@ class CityModel(Model):
         map_name: Map file name inside city_files (default: 2021_base.txt)
     """
 
-    def __init__(self, N, seed=42, map_name="2021_base.txt", spawn_every=10):
+    def __init__(self, N, seed=42, map_name="2021_base.txt", spawn_every=10, bees_per_spawn=1):
 
         super().__init__(seed=seed)
         self.spawn_every = spawn_every
+        self.bees_per_spawn = bees_per_spawn
 
         # Load the map dictionary. The dictionary maps the characters in the map file to the corresponding agent.
         with open(os.path.join(CITY_FILES_DIR, "mapDictionary.json")) as dictFile:
@@ -72,17 +74,38 @@ class CityModel(Model):
 
     def spawn_bees(self):
         """
-        Creates a bee in each of the four corners of the map. A corner is skipped if it
-        already has a bee, and a bee with no reachable beehive is removed right away.
+        Puts bees_per_spawn bees at each corner, on the free cells closest to that corner.
+        A bee that has no reachable beehive leaves right away.
         """
         corners = [(0, 0), (self.width - 1, 0), (0, self.height - 1), (self.width - 1, self.height - 1)]
-        for coord in corners:
-            cell = self.grid[coord]
-            if any(isinstance(a, Bee) for a in cell.agents):
-                continue
-            bee = Bee(self, cell)
-            if bee.destination is None:
-                bee.remove()
+
+        # Copy of the street graph without arrows, so we only look at distance
+        streets = self.road_graph.to_undirected()
+
+        for corner in corners:
+            # The corner first, then the cells in order of distance from it
+            closest = [corner]
+            for edge in nx.bfs_edges(streets, corner):
+                closest.append(edge[1])
+
+            placed = 0
+            for coord in closest:
+                if placed == self.bees_per_spawn:
+                    break
+
+                # Skip the cell if a bee is already there
+                cell = self.grid[coord]
+                has_bee = False
+                for agent in cell.agents:
+                    if isinstance(agent, Bee):
+                        has_bee = True
+                if has_bee:
+                    continue
+
+                bee = Bee(self, cell)
+                if bee.destination is None:
+                    bee.remove()
+                placed = placed + 1
 
     def step(self):
         """Advance the model by one step. Bees are created every spawn_every steps."""

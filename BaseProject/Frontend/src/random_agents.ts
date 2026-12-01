@@ -26,7 +26,7 @@ import { loadModel, type Model } from '../libs/obj_model.ts';
 
 // Functions and arrays for the communication with the API
 import { agents, mapCells, mapSize, models, status, initAgentsModel,
-         update, getAgents, getMap } from '../libs/api_connection.js';
+         update, getAgents, getMap, setSettings } from '../libs/api_connection.js';
 
 // Define the shader code, using GLSL 3.00
 import vsColorGLSL from '../assets/shaders/vs_color.glsl?raw';
@@ -45,6 +45,10 @@ class APIConnectionScene extends Scene {
             z: 10,
         },
         updateDelay: 1000,
+        // Steps between bee spawns; must match the server default (10)
+        spawnEvery: 10,
+        // Bees created at each corner per spawn; must match the server default (1)
+        beesPerSpawn: 1,
     };
 
     // Duration of the animation in milliseconds
@@ -236,6 +240,13 @@ class APIConnectionScene extends Scene {
         const animFolder = gui.addFolder('Animation:')
 
         animFolder.add( this.settings, 'updateDelay', 0, 2000)
+        // Bees appear every N steps; changes apply to the running model
+        animFolder.add( this.settings, 'spawnEvery', 1, 100, 1)
+            .name('Bees every N steps')
+            .onChange((value: number) => setSettings({ spawnEvery: value }))
+        animFolder.add( this.settings, 'beesPerSpawn', 1, 10, 1)
+            .name('Bees per corner')
+            .onChange((value: number) => setSettings({ beesPerSpawn: value }))
         // Step of the simulation, to check the time of the traffic lights
         animFolder.add( status, 'step').listen().disable()
     }
