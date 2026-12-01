@@ -144,7 +144,8 @@ def getMap():
                     if isinstance(a, Road):
                         item["direction"] = a.direction
                     elif isinstance(a, Flower):
-                        item["state"] = a.state
+                        item["id"] = str(a.unique_id)
+                        item["color"] = a.color
                     cells.append(item)
 
             return jsonify(
@@ -153,6 +154,25 @@ def getMap():
         except Exception as e:
             print(e)
             return jsonify({"message": "Error with the map"}), 500
+
+
+# This route will be used to get the color of the traffic lights
+@app.route("/getLights", methods=["GET"])
+@cross_origin()
+def getLights():
+    global cityModel
+
+    if request.method == "GET":
+        try:
+            lights = [
+                {"id": str(a.unique_id), "color": a.color}
+                for a in cityModel.agents
+                if isinstance(a, Flower)
+            ]
+            return jsonify({"lights": lights})
+        except Exception as e:
+            print(e)
+            return jsonify({"message": "Error with the traffic lights"}), 500
 
 
 # This route will be used to update the model
