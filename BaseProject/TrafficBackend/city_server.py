@@ -3,6 +3,7 @@
 # Octavio Navarro. 2024
 
 import os
+import re
 from flask import Flask, request, jsonify
 from flask_cors import CORS, cross_origin
 from traffic_base.agent import *
@@ -12,6 +13,7 @@ from traffic_base.model import CityModel
 number_agents = 10
 width = 28
 height = 28
+mapName = "2021_base.txt"
 cityModel = None
 currentStep = 0
 
@@ -25,13 +27,17 @@ cors = CORS(app, origins=["http://localhost"])
 @app.route("/init", methods=["GET", "POST"])
 @cross_origin()
 def initModel():
-    global currentStep, cityModel, number_agents, width, height
+    global currentStep, cityModel, number_agents, width, height, mapName
 
     if request.method == "POST":
         try:
             number_agents = int(request.json.get("NAgents"))
             width = int(request.json.get("width"))
             height = int(request.json.get("height"))
+            # Name of the map file, like 2021_base.txt
+            mapName = request.json.get("map", mapName)
+            if not re.fullmatch(r"\d{4}_base\.txt", mapName):
+                raise ValueError(f"Invalid map: {mapName}")
             currentStep = 0
 
         except Exception as e:
@@ -41,7 +47,7 @@ def initModel():
     print(f"Model parameters:{number_agents, width, height}")
 
     # Create the model using the parameters sent by the application
-    cityModel = CityModel(number_agents)
+    cityModel = CityModel(number_agents, map_name=mapName)
 
     # Return a message to saying that the model was created successfully
     return jsonify(
