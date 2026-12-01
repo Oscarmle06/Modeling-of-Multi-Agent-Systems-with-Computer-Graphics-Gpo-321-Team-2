@@ -1,3 +1,4 @@
+import heapq
 import networkx as nx
 from mesa.discrete_space import CellAgent, FixedAgent
 
@@ -5,6 +6,19 @@ NEIGHBORS = [(1, 0), (-1, 0), (0, 1), (0, -1)]
 
 # When a bee looks for another route, a cell with a bee costs this much more
 BEE_PENALTY = 10
+
+# Costs of the smart routes (CityModel with smart_routing=True). All of them are in steps.
+# A stopped bee in a cell, or in the next 2 cells of its street, costs QUEUE_WEIGHT, up to QUEUE_MAX
+QUEUE_WEIGHT = 2
+QUEUE_MAX = 6
+# Extra cost of the cell that keeps blocking the bee
+BLOCK_PENALTY = 4
+# Steps blocked by a bee before the bee looks for another route
+BLOCKED_STEPS = 2
+# A bee also looks for another route every REPLAN_EVERY steps
+REPLAN_EVERY = 5
+# The new route must be at least MIN_GAIN steps cheaper than the old one
+MIN_GAIN = 2
 
 
 def manhattan(a, b):
@@ -47,10 +61,17 @@ class Bee(CellAgent):
         ]
         self.destination = self.random.choice(reachable) if reachable else None
 
-        # The route is saved, so a new route is not forgotten on the next step
-        self.path = self.route()
         # Steps that the bee has been blocked by another bee
         self.waiting = 0
+        # Steps in a row that the bee has not moved, for any reason
+        self.idle = 0
+        # Steps since the route was last calculated
+        self.since_plan = 0
+
+        # The route is saved, so a new route is not forgotten on the next step
+        self.path = self.route()
+        if model.smart_routing and self.destination is not None:
+            self.path = smart_route(model, cell.coordinate, self.destination.cell.coordinate, {})[0]
 
     def route(self, cost="weight"):
         """
@@ -83,19 +104,47 @@ class Bee(CellAgent):
         Moves one cell along its route, if the next cell allows it. After being blocked
         by a bee for replan_after steps, it looks for a route that avoids other bees.
         Waiting for a red flower does not count.
+        With smart_routing, see replan.
         """
         if not self.path:
             return
+        if self.model.smart_routing and self.since_plan >= REPLAN_EVERY:
+            self.replan()
         next_cell = self.model.grid[self.path[0]]
         if self.can_enter(next_cell):
             self.cell = next_cell
             self.path.pop(0)
             self.waiting = 0
-        elif has_bee(self.model, self.path[0]):
-            self.waiting = self.waiting + 1
-            if self.waiting >= self.model.replan_after:
-                self.path = self.route(self.traffic_cost)
-                self.waiting = 0
+            self.idle = 0
+            self.since_plan = self.since_plan + 1
+        else:
+            self.idle = self.idle + 1
+            if has_bee(self.model, self.path[0]):
+                self.waiting = self.waiting + 1
+                if self.model.smart_routing:
+                    if self.waiting >= BLOCKED_STEPS:
+                        self.replan(self.path[0])
+                        self.waiting = 0
+                elif self.waiting >= self.model.replan_after:
+                    self.path = self.route(self.traffic_cost)
+                    self.waiting = 0
+
+    def replan(self, blocked=None):
+        """
+        Smart routes: looks for a route that costs less, counting the queues and the
+        wait for the traffic lights. blocked is the cell that is blocking the bee, if any.
+        The bee only changes routes if the new one is at least MIN_GAIN steps cheaper.
+        """
+        extra = {}
+        if blocked is not None:
+            extra[blocked] = BLOCK_PENALTY
+        start = self.cell.coordinate
+        new_path, new_cost = smart_route(self.model, start, self.destination.cell.coordinate, extra)
+        if new_path is not None:
+            old_cost = path_cost(self.model, start, self.path, extra)
+            if new_cost + MIN_GAIN <= old_cost:
+                self.path = new_path
+        self.since_plan = 0
 
     def step(self):
         """
@@ -220,6 +269,89 @@ def route_from(model, start, goal, cost="weight"):
                     best_length = length
     return best
 
+def cell_cost(model, coord, steps_ahead, extra):
+    """
+    Cost, in steps, of a bee driving into the cell at coord, steps_ahead steps from now.
+    - 1 for the step itself.
+    - Queue: QUEUE_WEIGHT for each stopped bee in the cell and the next 2 cells of its street.
+    - Traffic light: the steps to wait until it is green when the bee arrives.
+    - Extra: any other cost given, like the cell that blocks the bee.
+    """
+    cost = 1 + extra.get(coord, 0)
+
+    stopped = 0
+    current = coord
+    for _ in range(3):
+        stopped = stopped + model.stopped.get(current, 0)
+        if current not in model.streets:
+            break
+        dx, dy = Bee.DIRECTIONS[model.streets[current]]
+        current = (current[0] + dx, current[1] + dy)
+    cost = cost + min(QUEUE_MAX, QUEUE_WEIGHT * stopped)
+
+    if coord in model.lights:
+        cost = cost + model.lights[coord].wait_for_green(model.steps + steps_ahead)
+    return cost
+
+
+def path_cost(model, start, path, extra):
+    """Total cost of driving along path, one cell after another."""
+    total = 0
+    for coord in path:
+        total = total + cell_cost(model, coord, total, extra)
+    return total
+
+
+def smart_route(model, start, goal, extra):
+    """
+    A* with the costs of cell_cost. The cost of a cell depends on the step the bee arrives,
+    so the cost so far is used as the time. It never costs less than 1 a cell,
+    so the Manhattan heuristic still works.
+    A bee on a beehive (its spawn point) can start on any adjacent road.
+    Returns the route (the coordinates after start) and its cost, or (None, None).
+    """
+    graph = model.road_graph
+    best = {}
+    parent = {}
+    heap = []
+
+    if any(b.cell.coordinate == start for b in model.beehives):
+        # Standing on a beehive: leave it through any adjacent road.
+        # The start has cost 0, so the search never goes back into it.
+        best[start] = 0
+        parent[start] = None
+        for ox, oy in NEIGHBORS:
+            exit_cell = (start[0] + ox, start[1] + oy)
+            if is_road(model, exit_cell):
+                cost = cell_cost(model, exit_cell, 0, extra)
+                best[exit_cell] = cost
+                parent[exit_cell] = start
+                heapq.heappush(heap, (cost + manhattan(exit_cell, goal), cost, exit_cell))
+    else:
+        best[start] = 0
+        parent[start] = None
+        heapq.heappush(heap, (manhattan(start, goal), 0, start))
+
+    while heap:
+        _, cost, current = heapq.heappop(heap)
+        if cost > best[current]:
+            continue
+        if current == goal:
+            path = []
+            while parent[current] is not None:
+                path.append(current)
+                current = parent[current]
+            path.reverse()
+            return path, cost
+        for neighbor in graph.successors(current):
+            new_cost = cost + cell_cost(model, neighbor, cost, extra)
+            if new_cost < best.get(neighbor, float("inf")):
+                best[neighbor] = new_cost
+                parent[neighbor] = current
+                heapq.heappush(heap, (new_cost + manhattan(neighbor, goal), new_cost, neighbor))
+    return None, None
+
+
 class Flower(FixedAgent):
     """
     Flower agent. Replaces the traffic light. The color goes from green to
@@ -256,18 +388,28 @@ class Flower(FixedAgent):
         """True when the light is not green: the flower is shown."""
         return not self.state
 
+    def color_at(self, step):
+        """The color the traffic light has at the given step of the model."""
+        cycle = self.timeToChange
+        position = (step + self.offset) % (2 * cycle)
+        if position < cycle:
+            return "red"
+        if position >= 2 * cycle - self.YELLOW:
+            return "yellow"
+        return "green"
+
+    def wait_for_green(self, step):
+        """Steps to wait, from the given step, until the traffic light is green."""
+        for wait in range(2 * self.timeToChange):
+            if self.color_at(step + wait) == "green":
+                return wait
+        return 2 * self.timeToChange
+
     def step(self):
         """ 
         Sets the color of the traffic light, using the step of the model.
         """
-        cycle = self.timeToChange
-        position = (self.model.steps + self.offset) % (2 * cycle)
-        if position < cycle:
-            self.color = "red"
-        elif position >= 2 * cycle - self.YELLOW:
-            self.color = "yellow"
-        else:
-            self.color = "green"
+        self.color = self.color_at(self.model.steps)
 
 class Beehive(FixedAgent):
     """
