@@ -12,6 +12,7 @@ import * as twgl from 'twgl-base.js';
 import { V3 } from '../libs/3d-lib.js';
 import { type Color } from '../libs/color.js';
 import { ObjectTransforms } from '../libs/vecXYZ.js';
+import { type Model } from '../libs/obj_model.js';
 
 export function createDefaultTransforms(): ObjectTransforms {
     return {
@@ -57,6 +58,8 @@ export class Object3DProgram {
     color: Color;
     shininess: number = 100;
     texture: WebGLTexture | null = null;
+    // 3D model loaded from an OBJ file. If set, it is drawn instead of the cube
+    model?: Model;
     readonly template: GeometryTemplate;
     // Previous position, used to animate using interpolation
     id: string = 'none';

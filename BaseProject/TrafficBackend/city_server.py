@@ -74,7 +74,7 @@ def getAgents():
             # print(f"AGENTS: {agents}")
 
             agentPositions = [
-                {"id": str(a.unique_id), "x": coordinate[0], "y": 1, "z": coordinate[1]}
+                {"id": str(a.unique_id), "x": coordinate[0], "y": 1, "z": cityModel.height - 1 - coordinate[1]}
                 for (coordinate, a) in agents
             ]
             # print(f"AGENT POSITIONS: {agentPositions}")
@@ -132,6 +132,9 @@ def getMap():
             cells = []
             for cell in cityModel.grid.all_cells:
                 for a in cell.agents:
+                    # The map only has the fixed elements, not the bees
+                    if isinstance(a, Bee):
+                        continue
                     # z is the row of the map file, so the map looks like the file
                     item = {
                         "x": cell.coordinate[0],

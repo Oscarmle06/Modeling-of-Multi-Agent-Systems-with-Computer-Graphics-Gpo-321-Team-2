@@ -28,6 +28,7 @@ class CityModel(Model):
 
         self.num_agents = N
         self.traffic_lights = []
+        roadCells = []
 
         # Load the map file. The map file is a text file where each character represents an agent.
         with open(os.path.join(CITY_FILES_DIR, map_name)) as baseFile:
@@ -47,6 +48,7 @@ class CityModel(Model):
 
                     if col in ["v", "^", ">", "<"]:
                         agent = Road(self, cell, dataDictionary[col])
+                        roadCells.append(cell)
 
                     elif col in ["S", "s"]:
                         agent = Flower(
@@ -62,6 +64,10 @@ class CityModel(Model):
 
                     elif col == "D":
                         agent = Beehive(self, cell)
+
+        # Place the bees on random road cells
+        for _ in range(N):
+            Bee(self, self.random.choice(roadCells))
 
         self.running = True
 
