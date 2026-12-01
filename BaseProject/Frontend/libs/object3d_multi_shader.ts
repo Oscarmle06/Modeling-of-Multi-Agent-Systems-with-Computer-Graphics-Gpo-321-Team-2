@@ -60,12 +60,12 @@ export class Object3DProgram {
     texture: WebGLTexture | null = null;
     // 3D model loaded from an OBJ file. If set, it is drawn instead of the cube
     model?: Model;
-    // Color painted over the model: [r, g, b, amount of color from 0 to 1]
-    overlay?: Color;
     readonly template: GeometryTemplate;
     // Previous position, used to animate using interpolation
     id: string = 'none';
     oldPosArray: V3 = V3.create(0, 0, 0);
+    // Direction the object is moving to, as an angle around the y axis
+    heading?: number;
 
     constructor(
         gl: WebGL2RenderingContext,

@@ -25,7 +25,7 @@ import { cubeFaceColors } from '../libs/shapes.ts';
 import { loadModel, type Model } from '../libs/obj_model.ts';
 
 // Functions and arrays for the communication with the API
-import { agents, mapCells, mapSize, models, initAgentsModel,
+import { agents, mapCells, mapSize, models, status, initAgentsModel,
          update, getAgents, getMap } from '../libs/api_connection.js';
 
 // Define the shader code, using GLSL 3.00
@@ -75,11 +75,11 @@ class APIConnectionScene extends Scene {
         this.object = this.addObject('cube', 'color', cubeFaceColors(0.5), randomColor());
     }
 
-    prepareObject(object: Object3DProgram, viewProjectionMatrix: Mat4): void {
+    prepareObject(object: Object3DProgram, viewProjectionMatrix: Mat4, position?: Vec3): void {
         // Get the WebGL context and program info
 
         // Prepare the vector for translation and scale
-        const v3_tra: Vec3 = object.posArray;
+        const v3_tra: Vec3 = position ?? object.posArray;
         const v3_sca: Vec3 = object.scaArray;
 
         // Create the individual transform matrices
@@ -115,7 +115,7 @@ class APIConnectionScene extends Scene {
         }
 
         if (object.model) {
-            this.drawModel(object.model, uniforms, object.color, object.overlay ?? [0, 0, 0, 0]);
+            this.drawModel(object.model, uniforms, object.color);
         } else {
             this.drawObject('cube', uniforms);
         }
@@ -127,13 +127,14 @@ class APIConnectionScene extends Scene {
         models.bee = await loadModel(this.gl, program, '/models/bee_minecraft/bee_minecraft.obj');
         models.beehive = await loadModel(this.gl, program, '/models/beehive/beehive.obj');
         models.flower = await loadModel(this.gl, program, '/models/minecraft_poppy_flower/minecraft_poppy_flower.obj');
-        models.grass = await loadModel(this.gl, program, '/models/grass/grass.obj');
+        models.emerald = await loadModel(this.gl, program, '/models/emerald/minecraft_emerald.obj');
+        models.honey = await loadModel(this.gl, program, '/models/honey_bottle/honey_bottle.obj');
         models.block = await loadModel(this.gl, program, '/models/grass_block/Grass_Block.obj');
         models.tree = await loadModel(this.gl, program, '/models/tree/Mineways2Skfb.obj');
     }
 
     // Draw a 3D model, one part for each material
-    drawModel(model: Model, uniforms: Record<string, unknown>, tint: number[], overlay: number[]): void {
+    drawModel(model: Model, uniforms: Record<string, unknown>, tint: number[]): void {
         const { gl } = this;
         gl.useProgram(model.programInfo.program);
         // The planes of the models can be seen from both sides
@@ -143,7 +144,6 @@ class APIConnectionScene extends Scene {
             twgl.setUniforms(model.programInfo, {
                 u_diffuseColor: part.color.map((c, i) => c * tint[i]),
                 u_texture: part.texture,
-                u_overlay: overlay,
             });
             gl.bindVertexArray(part.vao);
             twgl.drawBufferInfo(gl, part.bufferInfo);
@@ -205,8 +205,26 @@ class APIConnectionScene extends Scene {
         viewProjectionMatrix: Mat4,
         deltaTime: number
     ): void {
+        // How far the bees are between their old and their new cell
+        const delay = this.settings.updateDelay;
+        const t = delay > 0 ? Math.min(this.elapsed / delay, 1) : 1;
+
         for (const object of agents) {
-                this.prepareObject(object, viewProjectionMatrix);
+            const from = object.oldPosArray as unknown as Vec3;
+            const to = object.posArray as unknown as Vec3;
+            const position = V3.create(
+                from[0] + (to[0] - from[0]) * t,
+                from[1] + (to[1] - from[1]) * t,
+                from[2] + (to[2] - from[2]) * t);
+
+            // Turn smoothly towards the direction of the move, the short way
+            if (object.heading != undefined) {
+                let diff = object.heading - object.transforms.rr.y;
+                diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+                object.transforms.rr.y += diff * Math.min(deltaTime / 150, 1);
+            }
+
+            this.prepareObject(object, viewProjectionMatrix, position);
         }
 
     }
@@ -218,6 +236,8 @@ class APIConnectionScene extends Scene {
         const animFolder = gui.addFolder('Animation:')
 
         animFolder.add( this.settings, 'updateDelay', 0, 2000)
+        // Step of the simulation, to check the time of the traffic lights
+        animFolder.add( status, 'step').listen().disable()
     }
 }
 
