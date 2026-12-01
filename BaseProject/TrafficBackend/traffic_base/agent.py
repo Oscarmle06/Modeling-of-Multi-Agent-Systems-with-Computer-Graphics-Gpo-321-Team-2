@@ -42,8 +42,8 @@ class Bee(CellAgent):
         return route_from(self.model, self.cell.coordinate, self.destination.cell.coordinate)
 
     def can_enter(self, cell):
-        is_road = any(isinstance(a, Road) for a in cell.agents)
-        if not is_road and cell is not self.destination.cell:
+        is_street = any(isinstance(a, (Road, Flower)) for a in cell.agents)
+        if not is_street and cell is not self.destination.cell:
             return False
         for agent in cell.agents:
             if isinstance(agent, Flower) and agent.visible:
@@ -75,30 +75,43 @@ class Bee(CellAgent):
 def build_road_graph(model):
     """
     Builds the directed graph of the streets, used by A*.
-    - A road cell has an edge to the cell its arrow points to, if that cell is a road.
-    - A road cell next to a beehive has an edge into that beehive.
+    - A traffic light has no arrow, so it takes the direction of the road that points to it.
+    - A street cell has an edge to each neighbor street cell that a bee can drive into: ahead,
+      a turn at a crossing, or the next lane. Not into the cell behind it, not into a cell
+      with the opposite direction, and not into a cell that points back at it.
+    - A street cell next to a beehive has an edge into that beehive.
     Beehives have no outgoing edges, so bees never pass through them.
     """
-    roads = {}
+    streets = {}
     beehives = set()
     for agent in model.agents:
         if isinstance(agent, Road):
-            roads[agent.cell.coordinate] = agent.direction
+            streets[agent.cell.coordinate] = agent.direction
         elif isinstance(agent, Beehive):
             beehives.add(agent.cell.coordinate)
 
+    for light in model.traffic_lights:
+        x, y = light.cell.coordinate
+        for direction, (dx, dy) in Bee.DIRECTIONS.items():
+            if streets.get((x - dx, y - dy)) == direction:
+                streets[(x, y)] = direction
+                break
+
     graph = nx.DiGraph()
-    graph.add_nodes_from(roads)
+    graph.add_nodes_from(streets)
     graph.add_nodes_from(beehives)
-    for coord, direction in roads.items():
+    for coord, direction in streets.items():
         dx, dy = Bee.DIRECTIONS[direction]
-        ahead = (coord[0] + dx, coord[1] + dy)
-        if ahead in roads:
-            graph.add_edge(coord, ahead)
         for nx_dx, nx_dy in NEIGHBORS:
             neighbor = (coord[0] + nx_dx, coord[1] + nx_dy)
             if neighbor in beehives:
                 graph.add_edge(coord, neighbor)
+            elif neighbor in streets and (nx_dx, nx_dy) != (-dx, -dy):
+                ndx, ndy = Bee.DIRECTIONS[streets[neighbor]]
+                opposite = (ndx, ndy) == (-dx, -dy)
+                points_back = (neighbor[0] + ndx, neighbor[1] + ndy) == coord
+                if not opposite and not points_back:
+                    graph.add_edge(coord, neighbor)
     return graph
 
 
@@ -115,11 +128,11 @@ def find_route(graph, start, goal):
 
 
 def is_road(model, coord):
-    """True if coord is inside the map and has a Road agent."""
+    """True if coord is inside the map and is a street (a road or a traffic light)."""
     x, y = coord
     if not (0 <= x < model.width and 0 <= y < model.height):
         return False
-    return any(isinstance(a, Road) for a in model.grid[(x, y)].agents)
+    return any(isinstance(a, (Road, Flower)) for a in model.grid[(x, y)].agents)
 
 
 def route_from(model, start, goal):

@@ -23,14 +23,16 @@ export const obstacles: Object3DProgram[] = [];
 export const mapCells: Object3DProgram[] = [];
 // Size of the map, set by getMap
 export const mapSize = { width: 0, height: 0 };
-// 3D models, loaded in the main program: bee, beehive, flower, grass,
-// block (the road) and tree
+// 3D models, loaded in the main program: bee, beehive, flower, emerald,
+// honey, block (the road) and tree
 export const models: Record<string, Model> = {};
+// Current step of the simulation, shown in the panel
+export const status = { step: 0 };
 // The traffic lights of the map, to change their color
 const lights = new Map<string, Object3DProgram>();
 
 // The 3D model drawn on top of some cells, and its size.
-// The traffic lights are drawn with the flower, see setLightColor.
+// The traffic lights start with the flower, see setLightColor.
 const cellModels: Record<string, { model: string, size: number }> = {
     Flower: { model: 'flower', size: 1 },
     Beehive: { model: 'beehive', size: 0.9 },
@@ -108,11 +110,15 @@ export async function getAgents(
             // Log the agent positions
             //console.log("getAgents positions: ", result.positions)
 
-            // Check if the agents array is empty
-            if (agents.length == 0) {
-                // Create new agents and add them to the agents array
-                for (const agent of result.positions) {
-                    // Bee model, sitting on top of the road
+            // Bees are created and removed during the simulation, so
+            // compare the ones in the server with the ones in the scene
+            const ids = new Set<string>();
+            for (const agent of result.positions) {
+                ids.add(agent.id);
+                const current_agent = agents.find((object3d) => object3d.id == agent.id);
+
+                if (current_agent == undefined) {
+                    // A new bee: bee model, sitting on top of the road
                     const newAgent = scene.duplicateObject(name + agent.id, name, [1, 1, 1, 1]);
                     newAgent.model = models.bee;
                     newAgent.id = agent.id;
@@ -123,24 +129,27 @@ export async function getAgents(
                     // Store the initial position
                     newAgent['oldPosArray'] = newAgent.posArray;
                     agents.push(newAgent);
-                }
-                // Log the agents array
-                //console.log("Agents:", agents);
-
-            } else {
-                // Update the positions of existing agents
-                for (const agent of result.positions) {
-                    const current_agent = agents.find((object3d) => object3d.id == agent.id);
-
-                    // Check if the agent exists in the agents array
-                    if(current_agent != undefined){
-                        // Update the agent's position
-                        current_agent.oldPosArray = current_agent.posArray;
-                        current_agent.setPosition(agent.x, 0.1, agent.z);
+                } else {
+                    // Update the position of an existing bee
+                    current_agent.oldPosArray = current_agent.posArray;
+                    // Face the direction of the move. The bee model looks to -z
+                    const dx = agent.x - current_agent.posArray[0];
+                    const dz = agent.z - current_agent.posArray[2];
+                    if (dx != 0 || dz != 0) {
+                        const first = current_agent.heading == undefined;
+                        current_agent.heading = Math.atan2(-dx, -dz);
+                        if (first) {
+                            current_agent.transforms.rr.y = current_agent.heading;
+                        }
                     }
+                    current_agent.setPosition(agent.x, 0.1, agent.z);
+                }
+            }
 
-                    //console.log("OLD: ", current_agent.oldPosArray,
-                    //            " NEW: ", current_agent.posArray);
+            // Remove the bees that reached their beehive
+            for (let i = agents.length - 1; i >= 0; i--) {
+                if (!ids.has(agents[i].id)) {
+                    agents.splice(i, 1);
                 }
             }
         }
@@ -205,12 +214,14 @@ function addMapObject(
 }
 
 /*
- * Changes the look of a traffic light: red is the flower, green is the grass,
- * and yellow is the flower painted yellow.
+ * Changes the look of a traffic light: red is the flower, green is the
+ * emerald and yellow is the honey bottle.
  */
 function setLightColor(light: Object3DProgram, color: string) {
-    light.model = color == "green" ? models.grass : models.flower;
-    light.overlay = color == "yellow" ? [1, 0.85, 0.1, 0.9] : undefined;
+    const lightModels: Record<string, string> = {
+        red: 'flower', green: 'emerald', yellow: 'honey',
+    };
+    light.model = models[lightModels[color]];
 }
 
 /*
@@ -297,6 +308,8 @@ export async function update(
 
         // Check if the response was successful
         if (response.ok) {
+            let result = await response.json();
+            status.step = result.currentStep;
             // Retrieve the updated agent positions
             await getAgents(scene, name);
             await getLights();

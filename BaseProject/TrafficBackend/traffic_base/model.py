@@ -49,7 +49,6 @@ class CityModel(Model):
 
                     if col in ["v", "^", ">", "<"]:
                         agent = Road(self, cell, dataDictionary[col])
-                        roadCells.append(cell)
 
                     elif col in ["S", "s"]:
                         agent = Flower(
