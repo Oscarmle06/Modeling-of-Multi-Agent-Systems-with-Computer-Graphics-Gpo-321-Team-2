@@ -140,7 +140,7 @@ def getMap():
                     }
                     if isinstance(a, Road):
                         item["direction"] = a.direction
-                    elif isinstance(a, Traffic_Light):
+                    elif isinstance(a, Flower):
                         item["state"] = a.state
                     cells.append(item)
 

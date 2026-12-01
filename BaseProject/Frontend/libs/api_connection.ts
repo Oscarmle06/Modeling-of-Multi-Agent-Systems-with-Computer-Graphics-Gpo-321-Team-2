@@ -27,8 +27,8 @@ export const mapSize = { width: 0, height: 0 };
 const cellStyle: Record<string, { color: Color, scale: [number, number, number] }> = {
     Road: { color: [0.2, 0.2, 0.2, 1], scale: [1, 0.1, 1] },
     Obstacle: { color: [0.55, 0.55, 0.6, 1], scale: [0.9, 1.5, 0.9] },
-    Destination: { color: [0.2, 0.8, 0.3, 1], scale: [0.9, 0.2, 0.9] },
-    Traffic_Light: { color: [1, 0.9, 0.1, 1], scale: [0.5, 1, 0.5] },
+    Beehive: { color: [0.2, 0.8, 0.3, 1], scale: [0.9, 0.2, 0.9] },
+    Flower: { color: [1, 0.9, 0.1, 1], scale: [0.5, 1, 0.5] },
 };
 
 // Color of the roads, one for each direction
