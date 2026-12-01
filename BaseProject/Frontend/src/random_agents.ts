@@ -49,6 +49,8 @@ class APIConnectionScene extends Scene {
         spawnEvery: 10,
         // Bees created at each corner per spawn; must match the server default (1)
         beesPerSpawn: 1,
+        // Steps blocked before a bee looks for another route; must match the server default (2)
+        replanAfter: 2,
     };
 
     // Duration of the animation in milliseconds
@@ -247,6 +249,9 @@ class APIConnectionScene extends Scene {
         animFolder.add( this.settings, 'beesPerSpawn', 1, 10, 1)
             .name('Bees per corner')
             .onChange((value: number) => setSettings({ beesPerSpawn: value }))
+        animFolder.add( this.settings, 'replanAfter', 1, 10, 1)
+            .name('Replan after N steps')
+            .onChange((value: number) => setSettings({ replanAfter: value }))
         // Step of the simulation, to check the time of the traffic lights
         animFolder.add( status, 'step').listen().disable()
     }

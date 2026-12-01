@@ -19,11 +19,13 @@ class CityModel(Model):
         map_name: Map file name inside city_files (default: 2021_base.txt)
     """
 
-    def __init__(self, N, seed=42, map_name="2021_base.txt", spawn_every=10, bees_per_spawn=1):
+    def __init__(self, N, seed=42, map_name="2021_base.txt", spawn_every=10, bees_per_spawn=1, replan_after=2):
 
         super().__init__(seed=seed)
         self.spawn_every = spawn_every
         self.bees_per_spawn = bees_per_spawn
+        # Steps a bee waits behind another bee before looking for another route
+        self.replan_after = replan_after
 
         # Load the map dictionary. The dictionary maps the characters in the map file to the corresponding agent.
         with open(os.path.join(CITY_FILES_DIR, "mapDictionary.json")) as dictFile:
@@ -108,7 +110,7 @@ class CityModel(Model):
                 placed = placed + 1
 
     def step(self):
-        """Advance the model by one step. Bees are created every spawn_every steps."""
-        if self.steps % self.spawn_every == 0:
+        """Advance the model by one step. Bees are created on the first step and every spawn_every steps."""
+        if self.steps == 1 or self.steps % self.spawn_every == 0:
             self.spawn_bees()
         self.agents.shuffle_do("step")

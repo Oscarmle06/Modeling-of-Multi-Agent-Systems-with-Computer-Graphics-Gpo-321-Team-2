@@ -3,10 +3,21 @@ from mesa.discrete_space import CellAgent, FixedAgent
 
 NEIGHBORS = [(1, 0), (-1, 0), (0, 1), (0, -1)]
 
+# When a bee looks for another route, a cell with a bee costs this much more
+BEE_PENALTY = 10
+
 
 def manhattan(a, b):
     """Heuristic for A*: Manhattan distance, which never overestimates on the grid."""
     return abs(a[0] - b[0]) + abs(a[1] - b[1])
+
+
+def has_bee(model, coord):
+    """True if there is a bee on the cell at coord."""
+    for agent in model.grid[coord].agents:
+        if isinstance(agent, Bee):
+            return True
+    return False
 
 
 class Bee(CellAgent):
@@ -15,6 +26,7 @@ class Bee(CellAgent):
     It follows the direction of the road on the cell where it stands, so it
     turns when the road turns. It stops before a red flower or another bee,
     and it is removed when it reaches its destination beehive.
+    If other bees block it for some steps, it looks for another route.
     """
     DIRECTIONS = {"Right": (1, 0), "Left": (-1, 0), "Up": (0, 1), "Down": (0, -1)}
 
@@ -35,11 +47,25 @@ class Bee(CellAgent):
         ]
         self.destination = self.random.choice(reachable) if reachable else None
 
-    def route(self):
-        """Returns the A* route (list of coordinates) to the destination, or None."""
+        # The route is saved, so a new route is not forgotten on the next step
+        self.path = self.route()
+        # Steps that the bee has been blocked by another bee
+        self.waiting = 0
+
+    def route(self, cost="weight"):
+        """
+        Returns the A* route (list of coordinates) to the destination, or None.
+        With the default cost, every cell costs 1.
+        """
         if self.destination is None:
             return None
-        return route_from(self.model, self.cell.coordinate, self.destination.cell.coordinate)
+        return route_from(self.model, self.cell.coordinate, self.destination.cell.coordinate, cost)
+
+    def traffic_cost(self, start, end, data):
+        """Cost of moving into the cell end: more expensive if there is a bee."""
+        if has_bee(self.model, end):
+            return 1 + BEE_PENALTY
+        return 1
 
     def can_enter(self, cell):
         is_street = any(isinstance(a, (Road, Flower)) for a in cell.agents)
@@ -54,14 +80,22 @@ class Bee(CellAgent):
 
     def move(self):
         """
-        Moves one cell along the A* route, if the next cell allows it.
+        Moves one cell along its route, if the next cell allows it. After being blocked
+        by a bee for replan_after steps, it looks for a route that avoids other bees.
+        Waiting for a red flower does not count.
         """
-        path = self.route()
-        if not path:
+        if not self.path:
             return
-        next_cell = self.model.grid[path[0]]
+        next_cell = self.model.grid[self.path[0]]
         if self.can_enter(next_cell):
             self.cell = next_cell
+            self.path.pop(0)
+            self.waiting = 0
+        elif has_bee(self.model, self.path[0]):
+            self.waiting = self.waiting + 1
+            if self.waiting >= self.model.replan_after:
+                self.path = self.route(self.traffic_cost)
+                self.waiting = 0
 
     def step(self):
         """
@@ -134,14 +168,14 @@ def build_road_graph(model):
     return graph
 
 
-def find_route(graph, start, goal):
+def find_route(graph, start, goal, cost="weight"):
     """
     Shortest route from start to goal with A* (networkx) and the Manhattan heuristic.
     Returns the coordinates after start, or None if there is no route.
     """
     if not nx.has_path(graph, start, goal):
         return None
-    path = nx.astar_path(graph, start, goal, heuristic=manhattan)
+    path = nx.astar_path(graph, start, goal, heuristic=manhattan, weight=cost)
     return path[1:]
 
 
@@ -156,7 +190,7 @@ def is_road(model, coord):
     return False
 
 
-def route_from(model, start, goal):
+def route_from(model, start, goal, cost="weight"):
     """
     Route for a bee standing at start. A bee on a beehive (its spawn point) first steps
     onto the adjacent road that gives the shortest route.
@@ -168,17 +202,22 @@ def route_from(model, start, goal):
             on_beehive = True
 
     if not on_beehive:
-        return find_route(model.road_graph, start, goal)
+        return find_route(model.road_graph, start, goal, cost)
 
     best = None
+    best_length = 0
     for ox, oy in NEIGHBORS:
         exit_cell = (start[0] + ox, start[1] + oy)
         if is_road(model, exit_cell):
-            rest = find_route(model.road_graph, exit_cell, goal)
+            rest = find_route(model.road_graph, exit_cell, goal, cost)
             if rest is not None:
                 candidate = [exit_cell] + rest
-                if best is None or len(candidate) < len(best):
+                length = len(candidate)
+                if has_bee(model, exit_cell):
+                    length = length + BEE_PENALTY
+                if best is None or length < best_length:
                     best = candidate
+                    best_length = length
     return best
 
 class Flower(FixedAgent):

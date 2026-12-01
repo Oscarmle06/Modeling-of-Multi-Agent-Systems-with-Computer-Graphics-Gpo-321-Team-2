@@ -56,7 +56,7 @@ def initModel():
 
 
 # This route changes the settings of the running model without restarting it.
-# Expects a POST with JSON, any of: {"spawnEvery": 1..100, "beesPerSpawn": 1..10}
+# Expects a POST with JSON, any of: {"spawnEvery": 1..100, "beesPerSpawn": 1..10, "replanAfter": 1..10}
 # The sliders in the frontend already keep the values in range.
 @app.route("/settings", methods=["POST"])
 @cross_origin()
@@ -69,6 +69,10 @@ def updateSettings():
     beesPerSpawn = request.json.get("beesPerSpawn")
     if beesPerSpawn is not None:
         cityModel.bees_per_spawn = beesPerSpawn
+
+    replanAfter = request.json.get("replanAfter")
+    if replanAfter is not None:
+        cityModel.replan_after = replanAfter
 
     return jsonify({"message": "Settings updated."})
 

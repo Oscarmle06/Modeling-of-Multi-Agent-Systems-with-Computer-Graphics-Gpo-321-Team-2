@@ -92,9 +92,9 @@ export async function initAgentsModel() {
 }
 
 /*
- * Sends new settings (spawnEvery and/or beesPerSpawn) to the running model.
+ * Sends new settings (spawnEvery, beesPerSpawn, replanAfter) to the running model.
  */
-export async function setSettings(settings: { spawnEvery?: number; beesPerSpawn?: number }) {
+export async function setSettings(settings: { spawnEvery?: number; beesPerSpawn?: number; replanAfter?: number }) {
     try {
         let response = await fetch(agent_server_uri + "settings", {
             method: 'POST',
