@@ -14,6 +14,17 @@ class Bee(CellAgent):
         super().__init__(model)
         self.cell = cell
 
+    def move(self):
+        """
+        Determines if the agent can move in the direction that was chosen
+        """
+        if self.random.random() < 0.5:
+            # Checks which grid cells are empty
+            next_moves = self.cell.neighborhood.select(
+                lambda cell: cell.is_empty)
+            self.cell = next_moves.select_random_cell()
+            self.steps_taken+=1
+
     def step(self):
         """ 
         Determines the new direction it will take, and then moves
