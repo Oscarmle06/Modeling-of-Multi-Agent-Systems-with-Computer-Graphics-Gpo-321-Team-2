@@ -72,86 +72,114 @@ class Bee(CellAgent):
             self.remove()
 
 
-def build_road_graph(model):
+def get_streets(model):
     """
-    Builds the directed graph of the streets, used by A*.
-    - A traffic light has no arrow, so it takes the direction of the road that points to it.
-    - A street cell has an edge to each neighbor street cell that a bee can drive into: ahead,
-      a turn at a crossing, or the next lane. Not into the cell behind it, not into a cell
-      with the opposite direction, and not into a cell that points back at it.
-    - A street cell next to a beehive has an edge into that beehive.
-    Beehives have no outgoing edges, so bees never pass through them.
+    Returns two things: a dictionary with each street cell and its direction,
+    and a list with the cells of the beehives.
+    A traffic light has no arrow, so it takes the direction of the road that points into it.
     """
     streets = {}
-    beehives = set()
+    beehives = []
     for agent in model.agents:
         if isinstance(agent, Road):
             streets[agent.cell.coordinate] = agent.direction
-        elif isinstance(agent, Beehive):
-            beehives.add(agent.cell.coordinate)
+        if isinstance(agent, Beehive):
+            beehives.append(agent.cell.coordinate)
 
     for light in model.traffic_lights:
         x, y = light.cell.coordinate
-        for direction, (dx, dy) in Bee.DIRECTIONS.items():
-            if streets.get((x - dx, y - dy)) == direction:
-                streets[(x, y)] = direction
+        for name in Bee.DIRECTIONS:
+            dx, dy = Bee.DIRECTIONS[name]
+            if streets.get((x - dx, y - dy)) == name:
+                streets[(x, y)] = name
                 break
+
+    return streets, beehives
+
+
+def can_drive(streets, coord, neighbor):
+    """
+    A bee on the street at coord can drive into the street next to it (neighbor)
+    only if that street is not behind it, is not the opposite lane,
+    and does not point back at coord.
+    """
+    dx, dy = Bee.DIRECTIONS[streets[coord]]
+    ndx, ndy = Bee.DIRECTIONS[streets[neighbor]]
+
+    behind = (neighbor[0] - coord[0], neighbor[1] - coord[1]) == (-dx, -dy)
+    opposite_lane = (ndx, ndy) == (-dx, -dy)
+    points_back = (neighbor[0] + ndx, neighbor[1] + ndy) == coord
+
+    return not (behind or opposite_lane or points_back)
+
+
+def build_road_graph(model):
+    """
+    Builds the directed graph that A* searches. Each street cell links to the streets
+    a bee can drive into, and to the beehives next to it. Beehives have no links going out.
+    """
+    streets, beehives = get_streets(model)
 
     graph = nx.DiGraph()
     graph.add_nodes_from(streets)
     graph.add_nodes_from(beehives)
-    for coord, direction in streets.items():
-        dx, dy = Bee.DIRECTIONS[direction]
-        for nx_dx, nx_dy in NEIGHBORS:
-            neighbor = (coord[0] + nx_dx, coord[1] + nx_dy)
+
+    for coord in streets:
+        for ox, oy in NEIGHBORS:
+            neighbor = (coord[0] + ox, coord[1] + oy)
             if neighbor in beehives:
                 graph.add_edge(coord, neighbor)
-            elif neighbor in streets and (nx_dx, nx_dy) != (-dx, -dy):
-                ndx, ndy = Bee.DIRECTIONS[streets[neighbor]]
-                opposite = (ndx, ndy) == (-dx, -dy)
-                points_back = (neighbor[0] + ndx, neighbor[1] + ndy) == coord
-                if not opposite and not points_back:
-                    graph.add_edge(coord, neighbor)
+            elif neighbor in streets and can_drive(streets, coord, neighbor):
+                graph.add_edge(coord, neighbor)
     return graph
 
 
 def find_route(graph, start, goal):
     """
-    Shortest route from start to goal using A* (networkx) with the Manhattan heuristic.
+    Shortest route from start to goal with A* (networkx) and the Manhattan heuristic.
     Returns the coordinates after start, or None if there is no route.
     """
-    try:
-        path = nx.astar_path(graph, start, goal, heuristic=manhattan)
-    except nx.NetworkXNoPath:
+    if not nx.has_path(graph, start, goal):
         return None
+    path = nx.astar_path(graph, start, goal, heuristic=manhattan)
     return path[1:]
 
 
 def is_road(model, coord):
-    """True if coord is inside the map and is a street (a road or a traffic light)."""
+    """True if coord is inside the map and has a road or a traffic light."""
     x, y = coord
-    if not (0 <= x < model.width and 0 <= y < model.height):
+    if x < 0 or x >= model.width or y < 0 or y >= model.height:
         return False
-    return any(isinstance(a, (Road, Flower)) for a in model.grid[(x, y)].agents)
+    for agent in model.grid[(x, y)].agents:
+        if isinstance(agent, (Road, Flower)):
+            return True
+    return False
 
 
 def route_from(model, start, goal):
     """
-    Route for a bee standing at start. A bee on a beehive (its spawn point) leaves it
-    to whichever adjacent road gives the shortest route. Otherwise it is a normal A* route.
+    Route for a bee standing at start. A bee on a beehive (its spawn point) first steps
+    onto the adjacent road that gives the shortest route.
     Returns the coordinates after start, or None.
     """
-    if any(b.cell.coordinate == start for b in model.beehives):
-        best = None
-        for dx, dy in NEIGHBORS:
-            exit_cell = (start[0] + dx, start[1] + dy)
-            if not is_road(model, exit_cell):
-                continue
+    on_beehive = False
+    for b in model.beehives:
+        if b.cell.coordinate == start:
+            on_beehive = True
+
+    if not on_beehive:
+        return find_route(model.road_graph, start, goal)
+
+    best = None
+    for ox, oy in NEIGHBORS:
+        exit_cell = (start[0] + ox, start[1] + oy)
+        if is_road(model, exit_cell):
             rest = find_route(model.road_graph, exit_cell, goal)
-            if rest is not None and (best is None or len(rest) + 1 < len(best)):
-                best = [exit_cell] + rest
-        return best
-    return find_route(model.road_graph, start, goal)
+            if rest is not None:
+                candidate = [exit_cell] + rest
+                if best is None or len(candidate) < len(best):
+                    best = candidate
+    return best
 
 class Flower(FixedAgent):
     """
