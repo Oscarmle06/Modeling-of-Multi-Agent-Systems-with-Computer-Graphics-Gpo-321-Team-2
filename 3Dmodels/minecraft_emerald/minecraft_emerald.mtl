@@ -1,0 +1,30 @@
+# MTL file - created by a modified js OBJExporter
+
+newmtl material_0
+Tr 0.0000
+illum 1
+Pm 1
+Pr 0.8767123287671232
+Pds 1
+Pl 1
+Pccns 1-1
+Prfl 0.5
+Pior 1.5
+Pshc 0 0 0
+Pshr 1
+Psi 0.3470319634703196
+Psc 1 1 1
+Ka 1 1 1
+Kd 0.9999999999999999 0.9999999999999999 0.9999999999999999
+Ke 0 0 0
+
+newmtl material_1
+Tr 0.0000
+illum 1
+Pr 1
+Pds 1
+Pl 1
+Ka 1 1 1
+Kd 0.9999999999999999 0.9999999999999999 0.9999999999999999
+Ke 0 0 0
+map_Kd material_1.png
