@@ -115,7 +115,7 @@ class APIConnectionScene extends Scene {
         }
 
         if (object.model) {
-            this.drawModel(object.model, uniforms, object.color);
+            this.drawModel(object.model, uniforms, object.color, object.overlay ?? [0, 0, 0, 0]);
         } else {
             this.drawObject('cube', uniforms);
         }
@@ -133,7 +133,7 @@ class APIConnectionScene extends Scene {
     }
 
     // Draw a 3D model, one part for each material
-    drawModel(model: Model, uniforms: Record<string, unknown>, tint: number[]): void {
+    drawModel(model: Model, uniforms: Record<string, unknown>, tint: number[], overlay: number[]): void {
         const { gl } = this;
         gl.useProgram(model.programInfo.program);
         // The planes of the models can be seen from both sides
@@ -143,6 +143,7 @@ class APIConnectionScene extends Scene {
             twgl.setUniforms(model.programInfo, {
                 u_diffuseColor: part.color.map((c, i) => c * tint[i]),
                 u_texture: part.texture,
+                u_overlay: overlay,
             });
             gl.bindVertexArray(part.vao);
             twgl.drawBufferInfo(gl, part.bufferInfo);

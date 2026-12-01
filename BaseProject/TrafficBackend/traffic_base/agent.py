@@ -33,34 +33,52 @@ class Bee(CellAgent):
 
 class Flower(FixedAgent):
     """
-    Flower agent. Replaces the traffic light: when the state is False (red)
-    the flower is visible and bees stop; when True (green) it is invisible.
+    Flower agent. Replaces the traffic light. The color goes from green to
+    yellow to red. The yellow is taken from the end of the green, so the
+    total time of each color does not change.
     """
+    # Steps of yellow, at the end of the green
+    YELLOW = 2
+
     def __init__(self, model, cell, state = False, timeToChange = 10):
         """
         Creates a new flower.
         Args:
             model: Model reference for the agent
             cell: The initial position of the agent
-            state: True = green, False = red
+            state: True = starts green, False = starts red
             timeToChange: After how many step should the traffic light change color 
         """
         super().__init__(model)
         self.cell = cell
-        self.state = state
         self.timeToChange = timeToChange
+        # A cycle is red and then green, each lasting timeToChange steps.
+        # To start in green, start half a cycle later.
+        self.offset = timeToChange if state else 0
+        self.color = "green" if state else "red"
+
+    @property
+    def state(self):
+        """True only when the light is green."""
+        return self.color == "green"
 
     @property
     def visible(self):
-        """True when the light is red (state False): the flower is shown."""
+        """True when the light is not green: the flower is shown."""
         return not self.state
 
     def step(self):
         """ 
-        To change the state (green or red) of the traffic light in case you consider the time to change of each traffic light.
+        Sets the color of the traffic light, using the step of the model.
         """
-        if self.model.steps % self.timeToChange == 0:
-            self.state = not self.state
+        cycle = self.timeToChange
+        position = (self.model.steps + self.offset) % (2 * cycle)
+        if position < cycle:
+            self.color = "red"
+        elif position >= 2 * cycle - self.YELLOW:
+            self.color = "yellow"
+        else:
+            self.color = "green"
 
 class Beehive(FixedAgent):
     """

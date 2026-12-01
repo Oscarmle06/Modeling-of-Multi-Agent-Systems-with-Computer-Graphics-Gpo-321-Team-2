@@ -26,12 +26,13 @@ export const mapSize = { width: 0, height: 0 };
 // 3D models, loaded in the main program: bee, beehive, flower, grass,
 // block (the road) and tree
 export const models: Record<string, Model> = {};
+// The traffic lights of the map, to change their color
+const lights = new Map<string, Object3DProgram>();
 
 // The 3D model drawn on top of some cells, and its size.
-// A flower is a red traffic light, the grass is a green one.
+// The traffic lights are drawn with the flower, see setLightColor.
 const cellModels: Record<string, { model: string, size: number }> = {
     Flower: { model: 'flower', size: 1 },
-    Grass: { model: 'grass', size: 1 },
     Beehive: { model: 'beehive', size: 0.9 },
     Obstacle: { model: 'tree', size: 1.4 },
 };
@@ -202,6 +203,37 @@ function addMapObject(
 }
 
 /*
+ * Changes the look of a traffic light: red is the flower, green is the grass,
+ * and yellow is the flower painted yellow.
+ */
+function setLightColor(light: Object3DProgram, color: string) {
+    light.model = color == "green" ? models.grass : models.flower;
+    light.overlay = color == "yellow" ? [1, 0.85, 0.1, 0.9] : undefined;
+}
+
+/*
+ * Retrieves the color of the traffic lights from the server.
+ */
+export async function getLights() {
+    try {
+        let response = await fetch(agent_server_uri + "getLights");
+
+        if (response.ok) {
+            let result = await response.json();
+            for (const light of result.lights) {
+                const object = lights.get(light.id);
+                if (object != undefined) {
+                    setLightColor(object, light.color);
+                }
+            }
+        }
+
+    } catch (error) {
+        console.log(error);
+    }
+}
+
+/*
  * Retrieves the map from the server and creates one object per cell.
  */
 export async function getMap(
@@ -230,13 +262,18 @@ export async function getMap(
                 addMapObject(scene, name, style.color, style.scale,
                              [cell.x, style.scale[1] / 2, cell.z]);
 
-                // The 3D model on top of the tile. A traffic light that
-                // starts green is grass
-                const key = (cell.type == "Flower" && cell.state) ? "Grass" : cell.type;
-                const cellModel = cellModels[key];
+                // The 3D model on top of the tile
+                const cellModel = cellModels[cell.type];
                 const size = cellModel.size;
                 addMapObject(scene, name, [1, 1, 1, 1], [size, size, size],
                              [cell.x, style.scale[1], cell.z], models[cellModel.model]);
+
+                // Keep the traffic lights, to change their color
+                if (cell.type == "Flower") {
+                    const light = mapCells[mapCells.length - 1];
+                    lights.set(cell.id, light);
+                    setLightColor(light, cell.color);
+                }
             }
         }
 
@@ -260,6 +297,7 @@ export async function update(
         if (response.ok) {
             // Retrieve the updated agent positions
             await getAgents(scene, name);
+            await getLights();
             // Log a message indicating that the agents have been updated
             //console.log("Updated agents");
         }
