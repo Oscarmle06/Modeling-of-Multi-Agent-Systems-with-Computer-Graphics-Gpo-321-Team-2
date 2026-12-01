@@ -11,6 +11,7 @@
 import { randomColor, type Color } from '../libs/color.ts';
 import { Object3DProgram } from './object3d_multi_shader';
 import { Scene } from '../libs/scene_multi_shader.js';
+import { type Model } from './obj_model';
 
 // Define the agent server URI
 const agent_server_uri = "http://localhost:8585/";
@@ -22,13 +23,25 @@ export const obstacles: Object3DProgram[] = [];
 export const mapCells: Object3DProgram[] = [];
 // Size of the map, set by getMap
 export const mapSize = { width: 0, height: 0 };
+// 3D models, loaded in the main program: bee, beehive, flower, grass,
+// block (the road) and tree
+export const models: Record<string, Model> = {};
+// The traffic lights of the map, to change their color
+const lights = new Map<string, Object3DProgram>();
 
-// Color and size (x, y, z) of each type of cell
+// The 3D model drawn on top of some cells, and its size.
+// The traffic lights are drawn with the flower, see setLightColor.
+const cellModels: Record<string, { model: string, size: number }> = {
+    Flower: { model: 'flower', size: 1 },
+    Beehive: { model: 'beehive', size: 0.9 },
+    Obstacle: { model: 'tree', size: 1.4 },
+};
+
+// Color and size (x, y, z) of the flat tile under each type of cell
 const cellStyle: Record<string, { color: Color, scale: [number, number, number] }> = {
-    Road: { color: [0.2, 0.2, 0.2, 1], scale: [1, 0.1, 1] },
-    Obstacle: { color: [0.55, 0.55, 0.6, 1], scale: [0.9, 1.5, 0.9] },
-    Beehive: { color: [0.2, 0.8, 0.3, 1], scale: [0.9, 0.2, 0.9] },
-    Flower: { color: [1, 0.9, 0.1, 1], scale: [0.5, 1, 0.5] },
+    Obstacle: { color: [0.3, 0.55, 0.25, 1], scale: [1, 0.1, 1] },
+    Beehive: { color: [0.2, 0.8, 0.3, 1], scale: [1, 0.1, 1] },
+    Flower: { color: [0.2, 0.2, 0.2, 1], scale: [1, 0.1, 1] },
 };
 
 // Color of the roads, one for each direction
@@ -97,9 +110,14 @@ export async function getAgents(
             if (agents.length == 0) {
                 // Create new agents and add them to the agents array
                 for (const agent of result.positions) {
-                    const newAgent = scene.duplicateObject(name + agent.id, name, randomColor());
+                    // Bee model, sitting on top of the road
+                    const newAgent = scene.duplicateObject(name + agent.id, name, [1, 1, 1, 1]);
+                    newAgent.model = models.bee;
                     newAgent.id = agent.id;
-                    newAgent.setPosition(agent.x, agent.y, agent.z);
+                    newAgent.transforms.s.x = 0.7;
+                    newAgent.transforms.s.y = 0.7;
+                    newAgent.transforms.s.z = 0.7;
+                    newAgent.setPosition(agent.x, 0.1, agent.z);
                     // Store the initial position
                     newAgent['oldPosArray'] = newAgent.posArray;
                     agents.push(newAgent);
@@ -116,7 +134,7 @@ export async function getAgents(
                     if(current_agent != undefined){
                         // Update the agent's position
                         current_agent.oldPosArray = current_agent.posArray;
-                        current_agent.setPosition(agent.x, agent.y, agent.z);
+                        current_agent.setPosition(agent.x, 0.1, agent.z);
                     }
 
                     //console.log("OLD: ", current_agent.oldPosArray,
@@ -165,6 +183,57 @@ export async function getObstacles(
 }
 
 /*
+ * Adds one object of the map to the scene, with a 3D model or as a cube.
+ */
+function addMapObject(
+    scene: Scene,
+    name: string,
+    color: Color,
+    scale: [number, number, number],
+    position: [number, number, number],
+    model?: Model,
+) {
+    const object = scene.duplicateObject(name + "map" + mapCells.length, name, color);
+    object.model = model;
+    object.transforms.s.x = scale[0];
+    object.transforms.s.y = scale[1];
+    object.transforms.s.z = scale[2];
+    object.setPosition(...position);
+    mapCells.push(object);
+}
+
+/*
+ * Changes the look of a traffic light: red is the flower, green is the grass,
+ * and yellow is the flower painted yellow.
+ */
+function setLightColor(light: Object3DProgram, color: string) {
+    light.model = color == "green" ? models.grass : models.flower;
+    light.overlay = color == "yellow" ? [1, 0.85, 0.1, 0.9] : undefined;
+}
+
+/*
+ * Retrieves the color of the traffic lights from the server.
+ */
+export async function getLights() {
+    try {
+        let response = await fetch(agent_server_uri + "getLights");
+
+        if (response.ok) {
+            let result = await response.json();
+            for (const light of result.lights) {
+                const object = lights.get(light.id);
+                if (object != undefined) {
+                    setLightColor(object, light.color);
+                }
+            }
+        }
+
+    } catch (error) {
+        console.log(error);
+    }
+}
+
+/*
  * Retrieves the map from the server and creates one object per cell.
  */
 export async function getMap(
@@ -180,17 +249,31 @@ export async function getMap(
             mapSize.height = result.height;
 
             for (const cell of result.cells) {
-                const style = cellStyle[cell.type];
-                const color = cell.type == "Road"
-                    ? roadColors[cell.direction] : style.color;
+                if (cell.type == "Road") {
+                    // The road is a flat grass block, tinted with the color
+                    // of its direction
+                    const tint = roadColors[cell.direction].map(c => 0.3 + 0.7 * c) as Color;
+                    addMapObject(scene, name, tint, [1, 0.1, 1], [cell.x, 0, cell.z], models.block);
+                    continue;
+                }
 
-                const newCell = scene.duplicateObject(
-                    name + "map" + mapCells.length, name, color);
-                newCell.transforms.s.x = style.scale[0];
-                newCell.transforms.s.y = style.scale[1];
-                newCell.transforms.s.z = style.scale[2];
-                newCell.setPosition(cell.x, style.scale[1] / 2, cell.z);
-                mapCells.push(newCell);
+                // A tile under the cell
+                const style = cellStyle[cell.type];
+                addMapObject(scene, name, style.color, style.scale,
+                             [cell.x, style.scale[1] / 2, cell.z]);
+
+                // The 3D model on top of the tile
+                const cellModel = cellModels[cell.type];
+                const size = cellModel.size;
+                addMapObject(scene, name, [1, 1, 1, 1], [size, size, size],
+                             [cell.x, style.scale[1], cell.z], models[cellModel.model]);
+
+                // Keep the traffic lights, to change their color
+                if (cell.type == "Flower") {
+                    const light = mapCells[mapCells.length - 1];
+                    lights.set(cell.id, light);
+                    setLightColor(light, cell.color);
+                }
             }
         }
 
@@ -214,6 +297,7 @@ export async function update(
         if (response.ok) {
             // Retrieve the updated agent positions
             await getAgents(scene, name);
+            await getLights();
             // Log a message indicating that the agents have been updated
             //console.log("Updated agents");
         }

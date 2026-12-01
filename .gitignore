@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+
+# Claude
+.claude/
+CLAUDE.md

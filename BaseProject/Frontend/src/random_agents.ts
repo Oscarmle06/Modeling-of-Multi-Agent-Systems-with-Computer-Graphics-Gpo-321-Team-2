@@ -22,14 +22,17 @@ import { randomColor } from '../libs/color.ts';
 import { Object3DProgram } from '../libs/object3d_multi_shader.ts';
 import { Camera3D } from '../libs/camera3d.ts';
 import { cubeFaceColors } from '../libs/shapes.ts';
+import { loadModel, type Model } from '../libs/obj_model.ts';
 
 // Functions and arrays for the communication with the API
-import { agents, mapCells, mapSize, initAgentsModel,
+import { agents, mapCells, mapSize, models, initAgentsModel,
          update, getAgents, getMap } from '../libs/api_connection.js';
 
 // Define the shader code, using GLSL 3.00
 import vsColorGLSL from '../assets/shaders/vs_color.glsl?raw';
 import fsColorGLSL from '../assets/shaders/fs_color.glsl?raw';
+import vsModelGLSL from '../assets/shaders/vs_model.glsl?raw';
+import fsModelGLSL from '../assets/shaders/fs_model.glsl?raw';
 
 class APIConnectionScene extends Scene {
 
@@ -52,6 +55,7 @@ class APIConnectionScene extends Scene {
     constructor(gl: WebGL2RenderingContext) {
         super(gl, {
             color: {vs: vsColorGLSL, fs: fsColorGLSL},
+            model: {vs: vsModelGLSL, fs: fsModelGLSL},
         });
 
         // Configure the camera for this scene
@@ -110,7 +114,41 @@ class APIConnectionScene extends Scene {
             u_shininess: object.shininess,
         }
 
-        this.drawObject('cube', uniforms);
+        if (object.model) {
+            this.drawModel(object.model, uniforms, object.color, object.overlay ?? [0, 0, 0, 0]);
+        } else {
+            this.drawObject('cube', uniforms);
+        }
+    }
+
+    // Load the 3D models
+    async loadModels(): Promise<void> {
+        const program = this.getProgram('model');
+        models.bee = await loadModel(this.gl, program, '/models/bee_minecraft/bee_minecraft.obj');
+        models.beehive = await loadModel(this.gl, program, '/models/beehive/beehive.obj');
+        models.flower = await loadModel(this.gl, program, '/models/minecraft_poppy_flower/minecraft_poppy_flower.obj');
+        models.grass = await loadModel(this.gl, program, '/models/grass/grass.obj');
+        models.block = await loadModel(this.gl, program, '/models/grass_block/Grass_Block.obj');
+        models.tree = await loadModel(this.gl, program, '/models/tree/Mineways2Skfb.obj');
+    }
+
+    // Draw a 3D model, one part for each material
+    drawModel(model: Model, uniforms: Record<string, unknown>, tint: number[], overlay: number[]): void {
+        const { gl } = this;
+        gl.useProgram(model.programInfo.program);
+        // The planes of the models can be seen from both sides
+        gl.disable(gl.CULL_FACE);
+        for (const part of model.parts) {
+            twgl.setUniforms(model.programInfo, uniforms);
+            twgl.setUniforms(model.programInfo, {
+                u_diffuseColor: part.color.map((c, i) => c * tint[i]),
+                u_texture: part.texture,
+                u_overlay: overlay,
+            });
+            gl.bindVertexArray(part.vao);
+            twgl.drawBufferInfo(gl, part.bufferInfo);
+        }
+        gl.enable(gl.CULL_FACE);
     }
 
     // Function to do the actual display of the scene
@@ -198,6 +236,9 @@ async function main(): Promise<number> {
     }
 
     const scene = new APIConnectionScene(gl);
+
+    // Load the 3D models
+    await scene.loadModels();
 
     // Initialize the agents model
     await initAgentsModel();

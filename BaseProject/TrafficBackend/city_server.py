@@ -74,7 +74,7 @@ def getAgents():
             # print(f"AGENTS: {agents}")
 
             agentPositions = [
-                {"id": str(a.unique_id), "x": coordinate[0], "y": 1, "z": coordinate[1]}
+                {"id": str(a.unique_id), "x": coordinate[0], "y": 1, "z": cityModel.height - 1 - coordinate[1]}
                 for (coordinate, a) in agents
             ]
             # print(f"AGENT POSITIONS: {agentPositions}")
@@ -132,6 +132,9 @@ def getMap():
             cells = []
             for cell in cityModel.grid.all_cells:
                 for a in cell.agents:
+                    # The map only has the fixed elements, not the bees
+                    if isinstance(a, Bee):
+                        continue
                     # z is the row of the map file, so the map looks like the file
                     item = {
                         "x": cell.coordinate[0],
@@ -141,7 +144,8 @@ def getMap():
                     if isinstance(a, Road):
                         item["direction"] = a.direction
                     elif isinstance(a, Flower):
-                        item["state"] = a.state
+                        item["id"] = str(a.unique_id)
+                        item["color"] = a.color
                     cells.append(item)
 
             return jsonify(
@@ -150,6 +154,25 @@ def getMap():
         except Exception as e:
             print(e)
             return jsonify({"message": "Error with the map"}), 500
+
+
+# This route will be used to get the color of the traffic lights
+@app.route("/getLights", methods=["GET"])
+@cross_origin()
+def getLights():
+    global cityModel
+
+    if request.method == "GET":
+        try:
+            lights = [
+                {"id": str(a.unique_id), "color": a.color}
+                for a in cityModel.agents
+                if isinstance(a, Flower)
+            ]
+            return jsonify({"lights": lights})
+        except Exception as e:
+            print(e)
+            return jsonify({"message": "Error with the traffic lights"}), 500
 
 
 # This route will be used to update the model
