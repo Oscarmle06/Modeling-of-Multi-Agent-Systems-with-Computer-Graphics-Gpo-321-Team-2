@@ -28,6 +28,8 @@ export const mapSize = { width: 0, height: 0 };
 export const models: Record<string, Model> = {};
 // Current step of the simulation, shown in the panel
 export const status = { step: 0 };
+// When the last step arrived and how long the request took (ms), for the animation
+export const animation = { start: 0, took: 0 };
 // The traffic lights of the map, to change their color
 const lights = new Map<string, Object3DProgram>();
 
@@ -315,6 +317,7 @@ export async function update(
     name: string,
 ) {
     try {
+        const requestStart = performance.now();
         // Send a request to the agent server to update the agent positions
         let response = await fetch(agent_server_uri + "update");
 
@@ -325,6 +328,8 @@ export async function update(
             // Retrieve the updated agent positions
             await getAgents(scene, name);
             await getLights();
+            animation.start = performance.now();
+            animation.took = animation.start - requestStart;
             // Log a message indicating that the agents have been updated
             //console.log("Updated agents");
         }

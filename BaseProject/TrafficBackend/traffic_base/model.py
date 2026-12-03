@@ -156,7 +156,9 @@ class CityModel(Model):
         """
         Puts bees_per_spawn bees at each corner, on the free cells closest to that corner.
         A bee that has no reachable beehive leaves right away.
+        Returns the new bees.
         """
+        new_bees = []
         corners = [(0, 0), (self.width - 1, 0), (0, self.height - 1), (self.width - 1, self.height - 1)]
 
         # Copy of the street graph without arrows, so we only look at distance
@@ -185,14 +187,26 @@ class CityModel(Model):
                 bee = Bee(self, cell)
                 if bee.destination is None:
                     bee.remove()
+                elif not bee.can_enter(self.grid[bee.path[0]]):
+                    # The street ahead is full: this corner waits for the next spawn
+                    bee.remove()
+                    break
                 else:
                     self.total_spawned += 1
+                    new_bees.append(bee)
                 placed = placed + 1
 
+        return new_bees
+
     def step(self):
-        """Advance the model by one step. Bees are created on the first step and every spawn_every steps."""
-        if self.steps == 1 or self.steps % self.spawn_every == 0:
-            self.spawn_bees()
+        """
+        Advance the model by one step. The bees already in the map move first, so they
+        free their cells. Then the new bees are created (on the first step and every
+        spawn_every steps) and they move right away, so they do not wait at the corner.
+        """
         if self.adaptive_lights:
             self.update_lights()
         self.agents.shuffle_do("step")
+        if self.steps == 1 or self.steps % self.spawn_every == 0:
+            for bee in self.spawn_bees():
+                bee.step()
