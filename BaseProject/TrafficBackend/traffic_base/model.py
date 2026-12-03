@@ -19,13 +19,17 @@ class CityModel(Model):
         map_name: Map file name inside city_files (default: 2021_base.txt)
     """
 
-    def __init__(self, N, seed=42, map_name="2021_base.txt", spawn_every=10, bees_per_spawn=1, replan_after=2):
+    def __init__(self, N, seed=42, map_name="2021_base.txt", spawn_every=10, bees_per_spawn=1, replan_after=2, smart_routing=False):
 
         super().__init__(seed=seed)
         self.spawn_every = spawn_every
         self.bees_per_spawn = bees_per_spawn
         # Steps a bee waits behind another bee before looking for another route
         self.replan_after = replan_after
+        # Routes that count queues and traffic lights, see smart_route in agent.py
+        self.smart_routing = smart_routing
+        # Cells with bees that are not moving, and how many (updated every step)
+        self.stopped = {}
 
         # Load the map dictionary. The dictionary maps the characters in the map file to the corresponding agent.
         with open(os.path.join(CITY_FILES_DIR, "mapDictionary.json")) as dictFile:
@@ -72,6 +76,8 @@ class CityModel(Model):
 
         # Directed street graph used by the bees' A* routes.
         self.road_graph = build_road_graph(self)
+        self.streets = get_streets(self)[0]
+        self.lights = {light.cell.coordinate: light for light in self.traffic_lights}
         self.running = True
 
     def spawn_bees(self):
@@ -111,6 +117,12 @@ class CityModel(Model):
 
     def step(self):
         """Advance the model by one step. Bees are created on the first step and every spawn_every steps."""
+        if self.smart_routing:
+            self.stopped = {}
+            for agent in self.agents:
+                if isinstance(agent, Bee) and agent.idle >= 1:
+                    coord = agent.cell.coordinate
+                    self.stopped[coord] = self.stopped.get(coord, 0) + 1
         if self.steps == 1 or self.steps % self.spawn_every == 0:
             self.spawn_bees()
         self.agents.shuffle_do("step")
