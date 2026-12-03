@@ -1,0 +1,12 @@
+# MTL file - created by a modified js OBJExporter
+
+newmtl skybox
+Tr 0.0000
+illum 1
+Pr 0.8211145618000169
+Pds 1
+Pl 1
+Ka 1 1 1
+Kd 0.9999999999999999 0.9999999999999999 0.9999999999999999
+Ke 0 0 0
+map_Kd skybox.png

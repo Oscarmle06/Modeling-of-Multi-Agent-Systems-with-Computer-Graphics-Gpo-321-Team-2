@@ -34,6 +34,11 @@ import fsColorGLSL from '../assets/shaders/fs_color.glsl?raw';
 import vsModelGLSL from '../assets/shaders/vs_model.glsl?raw';
 import fsModelGLSL from '../assets/shaders/fs_model.glsl?raw';
 
+import { modelFiles, skyFile } from '../libs/scenery.ts';
+
+// Distance from the camera to the sky. It must be smaller than the far plane of the camera (200)
+const SKY_RADIUS = 100;
+
 class APIConnectionScene extends Scene {
 
     // Variable for the scene settings
@@ -56,6 +61,7 @@ class APIConnectionScene extends Scene {
     // Duration of the animation in milliseconds
     camera: Camera3D;
     object: Object3DProgram;
+    sky!: Object3DProgram;   // the sphere of the sky, created in loadModels
     elapsed: number = 0;
 
     constructor(gl: WebGL2RenderingContext) {
@@ -118,6 +124,7 @@ class APIConnectionScene extends Scene {
             u_diffuseColor: object.color,
             u_specularColor: object.color,
             u_shininess: object.shininess,
+            u_unlit: object.unlit ? 1 : 0,
         }
 
         if (object.model) {
@@ -130,13 +137,29 @@ class APIConnectionScene extends Scene {
     // Load the 3D models
     async loadModels(): Promise<void> {
         const program = this.getProgram('model');
-        models.bee = await loadModel(this.gl, program, '/models/bee_minecraft/bee_minecraft.obj');
-        models.beehive = await loadModel(this.gl, program, '/models/beehive/beehive.obj');
-        models.flower = await loadModel(this.gl, program, '/models/minecraft_poppy_flower/minecraft_poppy_flower.obj');
-        models.emerald = await loadModel(this.gl, program, '/models/emerald/minecraft_emerald.obj');
-        models.honey = await loadModel(this.gl, program, '/models/honey_bottle/honey_bottle.obj');
-        models.block = await loadModel(this.gl, program, '/models/grass_block/Grass_Block.obj');
-        models.tree = await loadModel(this.gl, program, '/models/tree/Mineways2Skfb.obj');
+        // Every model of modelFiles (see api_connection.ts)
+        for (const name of Object.keys(modelFiles)) {
+            models[name] = await loadModel(this.gl, program, '/models/' + modelFiles[name]);
+        }
+
+        // The sky: a big sphere with the sky texture, smoothed and without light
+        models.sky = await loadModel(this.gl, program, '/models/' + skyFile, true);
+        this.sky = this.duplicateObject('sky', 'cube', [1, 1, 1, 1]);
+        this.sky.model = models.sky;
+        this.sky.unlit = true;
+        // The model has size 1, so this makes a sphere of radius SKY_RADIUS (the camera sees up to 200)
+        this.sky.transforms.s = { x: 2 * SKY_RADIUS, y: 2 * SKY_RADIUS, z: 2 * SKY_RADIUS };
+    }
+
+    // Draw the sky around the camera, behind everything else
+    renderSky(viewProjectionMatrix: Mat4): void {
+        const { gl } = this;
+        const camera = this.camera.posArray as unknown as Vec3;
+        // The base of the model is at y = 0, so the sphere starts SKY_RADIUS below the camera
+        const position = V3.create(camera[0], camera[1] - SKY_RADIUS, camera[2]);
+        gl.depthMask(false);   // the sky does not hide anything drawn after it
+        this.prepareObject(this.sky, viewProjectionMatrix, position);
+        gl.depthMask(true);
     }
 
     // Draw a 3D model, one part for each material
@@ -145,8 +168,8 @@ class APIConnectionScene extends Scene {
         gl.useProgram(model.programInfo.program);
         // The planes of the models can be seen from both sides
         gl.disable(gl.CULL_FACE);
+        twgl.setUniforms(model.programInfo, uniforms);   // the same for all the parts
         for (const part of model.parts) {
-            twgl.setUniforms(model.programInfo, uniforms);
             twgl.setUniforms(model.programInfo, {
                 u_diffuseColor: part.color.map((c, i) => c * tint[i]),
                 u_texture: part.texture,
@@ -183,6 +206,7 @@ class APIConnectionScene extends Scene {
         this.camera.checkKeys();
         const viewProjectionMatrix = this.camera.setupViewProjection(gl);
 
+        this.renderSky(viewProjectionMatrix);
         this.renderMap(viewProjectionMatrix, deltaTime);
         this.renderAgents(viewProjectionMatrix, deltaTime);
 

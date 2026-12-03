@@ -12,6 +12,7 @@ import { randomColor, type Color } from '../libs/color.ts';
 import { Object3DProgram } from './object3d_multi_shader';
 import { Scene } from '../libs/scene_multi_shader.js';
 import { type Model } from './obj_model';
+import { ground, roadTint, planObstacles, beehive, trafficLight, bee } from './scenery';
 
 // Define the agent server URI
 const agent_server_uri = "http://localhost:8585/";
@@ -23,36 +24,12 @@ export const obstacles: Object3DProgram[] = [];
 export const mapCells: Object3DProgram[] = [];
 // Size of the map, set by getMap
 export const mapSize = { width: 0, height: 0 };
-// 3D models, loaded in the main program: bee, beehive, flower, emerald,
-// honey, block (the road) and tree
+// 3D models, loaded in the main program, by the names of modelFiles in scenery.ts
 export const models: Record<string, Model> = {};
 // Current step of the simulation, shown in the panel
 export const status = { step: 0 };
 // The traffic lights of the map, to change their color
 const lights = new Map<string, Object3DProgram>();
-
-// The 3D model drawn on top of some cells, and its size.
-// The traffic lights start with the flower, see setLightColor.
-const cellModels: Record<string, { model: string, size: number }> = {
-    Flower: { model: 'flower', size: 1 },
-    Beehive: { model: 'beehive', size: 0.9 },
-    Obstacle: { model: 'tree', size: 1.4 },
-};
-
-// Color and size (x, y, z) of the flat tile under each type of cell
-const cellStyle: Record<string, { color: Color, scale: [number, number, number] }> = {
-    Obstacle: { color: [0.3, 0.55, 0.25, 1], scale: [1, 0.1, 1] },
-    Beehive: { color: [0.2, 0.8, 0.3, 1], scale: [1, 0.1, 1] },
-    Flower: { color: [0.2, 0.2, 0.2, 1], scale: [1, 0.1, 1] },
-};
-
-// Color of the roads, one for each direction
-const roadColors: Record<string, Color> = {
-    Right: [0.2, 0.55, 0.9, 1],
-    Left: [0.95, 0.6, 0.15, 1],
-    Up: [0.6, 0.4, 0.85, 1],
-    Down: [0.2, 0.75, 0.65, 1],
-};
 
 // Define the data object to send to the server
 const initData = {
@@ -139,11 +116,11 @@ export async function getAgents(
                 if (current_agent == undefined) {
                     // A new bee: bee model, sitting on top of the road
                     const newAgent = scene.duplicateObject(name + agent.id, name, [1, 1, 1, 1]);
-                    newAgent.model = models.bee;
+                    newAgent.model = models[bee.model];
                     newAgent.id = agent.id;
-                    newAgent.transforms.s.x = 0.7;
-                    newAgent.transforms.s.y = 0.7;
-                    newAgent.transforms.s.z = 0.7;
+                    newAgent.transforms.s.x = bee.size;
+                    newAgent.transforms.s.y = bee.size;
+                    newAgent.transforms.s.z = bee.size;
                     newAgent.setPosition(agent.x, 0.1, agent.z);
                     // Store the initial position
                     newAgent['oldPosArray'] = newAgent.posArray;
@@ -238,7 +215,7 @@ function addMapObject(
  */
 function setLightColor(light: Object3DProgram, color: string) {
     const lightModels: Record<string, string> = {
-        red: 'flower', green: 'emerald', yellow: 'honey',
+        red: trafficLight.red, green: trafficLight.green, yellow: trafficLight.yellow,
     };
     light.model = models[lightModels[color]];
 }
@@ -280,25 +257,35 @@ export async function getMap(
             mapSize.width = result.width;
             mapSize.height = result.height;
 
+            const obstacleCells: { x: number, z: number }[] = [];   // cells of the blocks
+
             for (const cell of result.cells) {
+                // The block under the cell. Only the roads are tinted, with the color
+                // of their direction
+                // Under a traffic light it is cobblestone, not tinted
+                const tint = cell.type == "Road" ? roadTint(cell.direction) : [1, 1, 1, 1] as Color;
+                const groundModel = cell.type == "Flower" ? ground.lightModel : ground.model;
+                addMapObject(scene, name, tint, [1, ground.height, 1],
+                             [cell.x, 0, cell.z], models[groundModel]);
+
                 if (cell.type == "Road") {
-                    // The road is a flat grass block, tinted with the color
-                    // of its direction
-                    const tint = roadColors[cell.direction].map(c => 0.3 + 0.7 * c) as Color;
-                    addMapObject(scene, name, tint, [1, 0.1, 1], [cell.x, 0, cell.z], models.block);
                     continue;
                 }
 
-                // A tile under the cell
-                const style = cellStyle[cell.type];
-                addMapObject(scene, name, style.color, style.scale,
-                             [cell.x, style.scale[1] / 2, cell.z]);
+                // The obstacles only get the grass here. Their models come later,
+                // because a building covers several cells (see planObstacles)
+                if (cell.type == "Obstacle") {
+                    obstacleCells.push({ x: cell.x, z: cell.z });
+                    continue;
+                }
 
-                // The 3D model on top of the tile
-                const cellModel = cellModels[cell.type];
+                // The 3D model on top of the tile: the beehive, or the traffic
+                // light (it starts as the flower, see setLightColor)
+                const cellModel = cell.type == "Beehive"
+                    ? beehive : { model: trafficLight.red, size: trafficLight.size };
                 const size = cellModel.size;
                 addMapObject(scene, name, [1, 1, 1, 1], [size, size, size],
-                             [cell.x, style.scale[1], cell.z], models[cellModel.model]);
+                             [cell.x, ground.height, cell.z], models[cellModel.model]);
 
                 // Keep the traffic lights, to change their color
                 if (cell.type == "Flower") {
@@ -306,6 +293,12 @@ export async function getMap(
                     lights.set(cell.id, light);
                     setLightColor(light, cell.color);
                 }
+            }
+
+            // The buildings and the trees of the blocks, on top of the tiles
+            for (const item of planObstacles(obstacleCells)) {
+                addMapObject(scene, name, [1, 1, 1, 1], [item.size, item.size, item.size],
+                             [item.x, ground.height, item.z], models[item.model]);
             }
         }
 
