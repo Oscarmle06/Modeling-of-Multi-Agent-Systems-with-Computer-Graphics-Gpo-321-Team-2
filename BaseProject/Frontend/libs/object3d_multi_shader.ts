@@ -60,6 +60,8 @@ export class Object3DProgram {
     texture: WebGLTexture | null = null;
     // 3D model loaded from an OBJ file. If set, it is drawn instead of the cube
     model?: Model;
+    // If true, the model is drawn without light and shadow, like the sky
+    unlit?: boolean;
     readonly template: GeometryTemplate;
     // Previous position, used to animate using interpolation
     id: string = 'none';

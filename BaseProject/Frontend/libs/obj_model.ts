@@ -50,6 +50,7 @@ export async function loadModel(
     gl: WebGL2RenderingContext,
     programInfo: twgl.ProgramInfo,
     url: string,
+    smooth = false,
 ): Promise<Model> {
     const folder = url.substring(0, url.lastIndexOf('/') + 1);
     const objText = await fetchText(url);
@@ -119,12 +120,12 @@ export async function loadModel(
             a_texcoord: { numComponents: 2, data: part.t },
         });
         const material = materials[name] ?? { color: [1, 1, 1, 1], map: '' };
-        // Pixel art textures: no smoothing
+        // Pixel art textures: no smoothing. With smooth, the texture is smoothed (like a sky)
+        const filters = smooth ? {} : { min: gl.NEAREST, mag: gl.NEAREST };
         const texture = material.map == '' ? white : twgl.createTexture(gl, {
             src: folder + material.map,
             flipY: 1,
-            min: gl.NEAREST,
-            mag: gl.NEAREST,
+            ...filters,
             color: [255, 255, 255, 255],
         });
         parts.push({
