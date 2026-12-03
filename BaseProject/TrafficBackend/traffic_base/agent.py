@@ -148,6 +148,7 @@ class Bee(CellAgent):
         """
         self.move()
         if self.destination is not None and self.cell is self.destination.cell:
+            self.model.total_arrived += 1
             self.remove()
 
 

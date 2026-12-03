@@ -37,6 +37,9 @@ class CityModel(Model):
             dataDictionary = json.load(dictFile)
 
         self.num_agents = N
+        # Counters sent to the contest API
+        self.total_spawned = 0
+        self.total_arrived = 0
         self.traffic_lights = []
         self.beehives = []
 
@@ -182,6 +185,8 @@ class CityModel(Model):
                 bee = Bee(self, cell)
                 if bee.destination is None:
                     bee.remove()
+                else:
+                    self.total_spawned += 1
                 placed = placed + 1
 
     def step(self):

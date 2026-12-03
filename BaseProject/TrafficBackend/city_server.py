@@ -4,6 +4,9 @@
 
 import os
 import re
+import threading
+import webbrowser
+import requests
 from flask import Flask, request, jsonify
 from flask_cors import CORS, cross_origin
 from traffic_base.agent import *
@@ -13,9 +16,18 @@ from traffic_base.model import CityModel
 number_agents = 10
 width = 28
 height = 28
-mapName = "2021_base.txt"
+mapName = "2026_base.txt"
 cityModel = None
 currentStep = 0
+
+# Contest API. Change year, classroom and team name here (or with the env vars).
+contestUrl = os.environ.get("CONTEST_API_URL", "http://localhost:5000/api/")
+contestYear = int(os.environ.get("CONTEST_YEAR", "2026"))
+contestClassroom = int(os.environ.get("CONTEST_CLASSROOM", "301"))
+contestTeam = os.environ.get("CONTEST_TEAM", "Equipo 2")
+
+# Page opened in the browser when the server starts
+frontendUrl = os.environ.get("FRONTEND_URL", "http://localhost:5173/?map=2026")
 
 # This application will be used to interact with WebGL
 app = Flask("Traffic example")
@@ -224,9 +236,39 @@ def updateModel():
             return jsonify({"message": "Error during step."}), 500
 
 
+# This route sends the current state of the simulation to the contest API
+# and returns its answer.
+@app.route("/validate_attempt", methods=["GET"])
+@cross_origin()
+def validateAttempt():
+    global cityModel
+    if cityModel is None:
+        return jsonify({"message": "No simulation running. Open the frontend first."}), 409
+    data = {
+        "year": contestYear,
+        "classroom": contestClassroom,
+        "name": contestTeam,
+        "current_cars": sum(1 for a in cityModel.agents if isinstance(a, Bee)),
+        "total_arrived": cityModel.total_arrived,
+        "total_spawned": cityModel.total_spawned,
+    }
+    try:
+        response = requests.post(contestUrl + "validate_attempt", json=data, timeout=10)
+        return jsonify({"sent": data, "status": response.status_code, "response": response.json()})
+    except Exception as e:
+        # The data is still shown when the contest API does not answer
+        print(e)
+        return jsonify({"sent": data, "message": "Error validating the attempt", "error": str(e)}), 502
+
+
 if __name__ == "__main__":
     # Run the flask server in port 8585
     host = os.environ.get("FLASK_HOST", "localhost")
     port = int(os.environ.get("FLASK_PORT", "8585"))
     debug = os.environ.get("FLASK_DEBUG", "true").lower() in ("1", "true", "yes")
+    # Open the frontend once. With the debug reloader only the child process serves,
+    # so it is the one that opens the page. Not in Docker (no browser there).
+    reloaderChild = os.environ.get("WERKZEUG_RUN_MAIN") == "true"
+    if os.environ.get("OPEN_BROWSER", "true").lower() in ("1", "true", "yes") and (reloaderChild or not debug):
+        threading.Timer(1.5, webbrowser.open, args=[frontendUrl]).start()
     app.run(host=host, port=port, debug=debug)

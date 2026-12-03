@@ -9,6 +9,7 @@ services:
       FLASK_HOST: "0.0.0.0"
       FLASK_PORT: "8585"
       FLASK_DEBUG: "false"
+      OPEN_BROWSER: "false"
 
   frontend:
     build:
