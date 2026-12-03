@@ -26,7 +26,7 @@ import { loadModel, type Model } from '../libs/obj_model.ts';
 
 // Functions and arrays for the communication with the API
 import { agents, mapCells, mapSize, models, status, initAgentsModel,
-         update, getAgents, getMap, setSettings } from '../libs/api_connection.js';
+         update, getAgents, getMap, setSettings, animation } from '../libs/api_connection.js';
 
 // Define the shader code, using GLSL 3.00
 import vsColorGLSL from '../assets/shaders/vs_color.glsl?raw';
@@ -62,7 +62,8 @@ class APIConnectionScene extends Scene {
     camera: Camera3D;
     object: Object3DProgram;
     sky!: Object3DProgram;   // the sphere of the sky, created in loadModels
-    elapsed: number = 0;
+    // True while a step is being requested to the server
+    updating: boolean = false;
 
     constructor(gl: WebGL2RenderingContext) {
         super(gl, {
@@ -210,12 +211,11 @@ class APIConnectionScene extends Scene {
         this.renderMap(viewProjectionMatrix, deltaTime);
         this.renderAgents(viewProjectionMatrix, deltaTime);
 
-        // Update the scene after the elapsed duration
-        if (this.elapsed >= this.settings.updateDelay) {
-            this.elapsed = 0;
-            await update(this, 'cube');
-        } else {
-            this.elapsed += deltaTime;
+        // Ask for the next step in the background, so the drawing never waits for the
+        // server. Only one request at a time, whatever the update delay is
+        if (!this.updating && performance.now() - animation.start >= this.settings.updateDelay) {
+            this.updating = true;
+            update(this, 'cube').finally(() => { this.updating = false; });
         }
 
         return 0;
@@ -236,8 +236,9 @@ class APIConnectionScene extends Scene {
         deltaTime: number
     ): void {
         // How far the bees are between their old and their new cell
-        const delay = this.settings.updateDelay;
-        const t = delay > 0 ? Math.min(this.elapsed / delay, 1) : 1;
+        // The move lasts until the next step arrives: the delay plus the time of the request
+        const duration = this.settings.updateDelay + animation.took;
+        const t = duration > 0 ? Math.min((performance.now() - animation.start) / duration, 1) : 1;
 
         for (const object of agents) {
             const from = object.oldPosArray as unknown as Vec3;
