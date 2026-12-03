@@ -19,17 +19,18 @@ class CityModel(Model):
         map_name: Map file name inside city_files (default: 2021_base.txt)
     """
 
-    def __init__(self, N, seed=42, map_name="2021_base.txt", spawn_every=10, bees_per_spawn=1, replan_after=2, smart_routing=False):
+    def __init__(self, N, seed=42, map_name="2021_base.txt", spawn_every=10, bees_per_spawn=1, replan_after=2,
+                 look_ahead=False, adaptive_lights=False):
 
         super().__init__(seed=seed)
         self.spawn_every = spawn_every
         self.bees_per_spawn = bees_per_spawn
         # Steps a bee waits behind another bee before looking for another route
         self.replan_after = replan_after
-        # Routes that count queues and traffic lights, see smart_route in agent.py
-        self.smart_routing = smart_routing
-        # Cells with bees that are not moving, and how many (updated every step)
-        self.stopped = {}
+        # A bee also looks 2 cells ahead, and changes route after STUCK_AFTER steps in one cell
+        self.look_ahead = look_ahead
+        # A jammed street forces its light to green and the neighbor lights to red
+        self.adaptive_lights = adaptive_lights
 
         # Load the map dictionary. The dictionary maps the characters in the map file to the corresponding agent.
         with open(os.path.join(CITY_FILES_DIR, "mapDictionary.json")) as dictFile:
@@ -76,9 +77,77 @@ class CityModel(Model):
 
         # Directed street graph used by the bees' A* routes.
         self.road_graph = build_road_graph(self)
-        self.streets = get_streets(self)[0]
-        self.lights = {light.cell.coordinate: light for light in self.traffic_lights}
+        self.assign_streets()
         self.running = True
+
+    def assign_streets(self):
+        """
+        Gives each road cell a street_id. A street is the road cells that lead into a
+        traffic light, in a line, going back from the light (where the bees queue).
+        The street_id is the id of the light. Also saves the direction of each light.
+        """
+        directions = get_streets(self)[0]
+        self.street_roads = {}
+        for light in self.traffic_lights:
+            direction = directions.get(light.cell.coordinate)
+            if direction is None:
+                continue
+            light.direction = direction
+            dx, dy = Bee.DIRECTIONS[direction]
+            x, y = light.cell.coordinate
+            roads = []
+            # Go back from the light, while the road keeps the same direction
+            road = road_at(self, (x - dx, y - dy))
+            while road is not None and road.direction == direction and road.street_id is None:
+                road.street_id = light.unique_id
+                roads.append(road)
+                x, y = x - dx, y - dy
+                road = road_at(self, (x - dx, y - dy))
+            self.street_roads[light.unique_id] = roads
+
+    def update_lights(self):
+        """
+        Adaptive lights. A jammed street (see JAM_SHARE) whose light is not green forces it
+        to green for FORCE_STEPS steps, and the lights of other directions near it to red.
+        The street with more stopped bees goes first.
+        """
+        # Count the stopped bees in each street, using the street_id of the road they are on
+        stopped = {}
+        for bee in [agent for agent in self.agents if isinstance(agent, Bee)]:
+            road = road_at(self, bee.cell.coordinate)
+            if bee.idle >= 1 and road is not None and road.street_id is not None:
+                stopped[road.street_id] = stopped.get(road.street_id, 0) + 1
+
+        # Streets that are jammed and wait for a green
+        jammed = []
+        for light in self.traffic_lights:
+            count = stopped.get(light.unique_id, 0)
+            length = len(self.street_roads.get(light.unique_id, []))
+            if count >= MIN_STOPPED and count > JAM_SHARE * length:
+                if light.color != "green" and light.forced_steps == 0:
+                    jammed.append((count, light))
+
+        # The most jammed first. A light that is already forced is left alone
+        jammed.sort(key=lambda item: -item[0])
+        for count, light in jammed:
+            if light.forced_steps > 0:
+                continue
+            light.force("green", FORCE_STEPS)
+            for other in self.traffic_lights:
+                if other.forced_steps == 0 and self.crosses(light, other):
+                    other.force("red", FORCE_STEPS)
+
+    def crosses(self, light, other):
+        """True if other is a light of a different direction (not the same or the opposite) near light."""
+        if light.direction is None or other.direction is None:
+            return False
+        dx, dy = Bee.DIRECTIONS[light.direction]
+        ox, oy = Bee.DIRECTIONS[other.direction]
+        perpendicular = dx * ox + dy * oy == 0
+        a = light.cell.coordinate
+        b = other.cell.coordinate
+        near = abs(a[0] - b[0]) + abs(a[1] - b[1]) <= NEIGHBOR_RADIUS
+        return perpendicular and near
 
     def spawn_bees(self):
         """
@@ -117,12 +186,8 @@ class CityModel(Model):
 
     def step(self):
         """Advance the model by one step. Bees are created on the first step and every spawn_every steps."""
-        if self.smart_routing:
-            self.stopped = {}
-            for agent in self.agents:
-                if isinstance(agent, Bee) and agent.idle >= 1:
-                    coord = agent.cell.coordinate
-                    self.stopped[coord] = self.stopped.get(coord, 0) + 1
         if self.steps == 1 or self.steps % self.spawn_every == 0:
             self.spawn_bees()
+        if self.adaptive_lights:
+            self.update_lights()
         self.agents.shuffle_do("step")
