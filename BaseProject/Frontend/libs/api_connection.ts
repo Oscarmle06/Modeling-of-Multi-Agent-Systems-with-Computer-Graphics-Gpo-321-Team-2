@@ -37,7 +37,7 @@ const initData = {
     width: 28,
     height: 28,
     // Map to load, from the address: http://localhost:5173/?map=2023
-    map: (new URLSearchParams(window.location.search).get('map') ?? '2021') + '_base.txt'
+    map: (new URLSearchParams(window.location.search).get('map') ?? '2026') + '_base.txt'
 };
 
 
