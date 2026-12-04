@@ -40,6 +40,8 @@ class CityModel(Model):
         # Counters sent to the contest API
         self.total_spawned = 0
         self.total_arrived = 0
+        # Spawns in a row where no bee could be added (see step)
+        self.failed_spawns = 0
         self.traffic_lights = []
         self.beehives = []
 
@@ -203,10 +205,16 @@ class CityModel(Model):
         Advance the model by one step. The bees already in the map move first, so they
         free their cells. Then the new bees are created (on the first step and every
         spawn_every steps) and they move right away, so they do not wait at the corner.
+        The simulation stops (running = False) when no bee can be added at any corner
+        for STOP_AFTER_FAILED_SPAWNS spawns in a row.
         """
         if self.adaptive_lights:
             self.update_lights()
         self.agents.shuffle_do("step")
         if self.steps == 1 or self.steps % self.spawn_every == 0:
-            for bee in self.spawn_bees():
+            new_bees = self.spawn_bees()
+            for bee in new_bees:
                 bee.step()
+            self.failed_spawns = 0 if new_bees else self.failed_spawns + 1
+            if self.failed_spawns >= STOP_AFTER_FAILED_SPAWNS:
+                self.running = False

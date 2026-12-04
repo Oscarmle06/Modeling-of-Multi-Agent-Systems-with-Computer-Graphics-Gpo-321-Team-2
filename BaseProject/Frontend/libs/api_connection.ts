@@ -27,7 +27,7 @@ export const mapSize = { width: 0, height: 0 };
 // 3D models, loaded in the main program, by the names of modelFiles in scenery.ts
 export const models: Record<string, Model> = {};
 // Current step of the simulation, shown in the panel
-export const status = { step: 0 };
+export const status = { step: 0, finished: false };
 // When the last step arrived and how long the request took (ms), for the animation
 export const animation = { start: 0, took: 0 };
 // The traffic lights of the map, to change their color
@@ -325,6 +325,7 @@ export async function update(
         if (response.ok) {
             let result = await response.json();
             status.step = result.currentStep;
+            status.finished = result.finished;
             // Retrieve the updated agent positions
             await getAgents(scene, name);
             await getLights();

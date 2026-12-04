@@ -213,7 +213,8 @@ class APIConnectionScene extends Scene {
 
         // Ask for the next step in the background, so the drawing never waits for the
         // server. Only one request at a time, whatever the update delay is
-        if (!this.updating && performance.now() - animation.start >= this.settings.updateDelay) {
+        // The server says when the simulation is over (no more bees can be added)
+        if (!this.updating && !status.finished && performance.now() - animation.start >= this.settings.updateDelay) {
             this.updating = true;
             update(this, 'cube').finally(() => { this.updating = false; });
         }
@@ -305,6 +306,12 @@ class APIConnectionScene extends Scene {
             .name('Current step')
             .listen().disable()
         this.addNote(step, 'Steps simulated since the model started (read only).')
+
+        const finished = simFolder.add( status, 'finished')
+            .name('Finished')
+            .listen().disable()
+        this.addNote(finished, 'Turns on when no more bees can be added at any corner. ' +
+            'The simulation stops then (read only).')
     }
 }
 
