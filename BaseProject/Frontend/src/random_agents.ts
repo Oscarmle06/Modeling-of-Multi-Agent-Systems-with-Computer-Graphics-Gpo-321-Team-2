@@ -15,7 +15,7 @@
 'use strict';
 
 import * as twgl from 'twgl-base.js';
-import GUI from 'lil-gui';
+import GUI, { type Controller } from 'lil-gui';
 import { M4, V3, type Mat4, type Vec3 } from '../libs/3d-lib';
 import { Scene } from '../libs/scene_multi_shader.js';
 import { randomColor } from '../libs/color.ts';
@@ -260,25 +260,51 @@ class APIConnectionScene extends Scene {
 
     }
 
-    // Setup UI controls to transform the object
+    // Add a short explanation under a control of the panel
+    addNote(controller: Controller, text: string) {
+        const note = document.createElement('p');
+        note.className = 'controlNote';
+        note.textContent = text;
+        controller.domElement.after(note);
+    }
+
+    // Setup UI controls of the simulation
     setupUI() {
-        const gui = new GUI();
+        const gui = new GUI({ width: 300 });
 
-        const animFolder = gui.addFolder('Animation:')
+        const simFolder = gui.addFolder('Simulation settings')
 
-        animFolder.add( this.settings, 'updateDelay', 0, 2000)
+        const delay = simFolder.add( this.settings, 'updateDelay', 0, 2000)
+            .name('Step delay (ms)')
+        this.addNote(delay, 'Pause before asking for the next step, in milliseconds. ' +
+            'Higher = slower simulation.')
+
         // Bees appear every N steps; changes apply to the running model
-        animFolder.add( this.settings, 'spawnEvery', 1, 100, 1)
-            .name('Bees every N steps')
+        const spawn = simFolder.add( this.settings, 'spawnEvery', 1, 100, 1)
+            .name('Spawn every (steps)')
             .onChange((value: number) => setSettings({ spawnEvery: value }))
-        animFolder.add( this.settings, 'beesPerSpawn', 1, 10, 1)
+        this.addNote(spawn, 'New bees appear once every this many steps. ' +
+            'Higher = new bees less often.')
+
+        const perCorner = simFolder.add( this.settings, 'beesPerSpawn', 1, 10, 1)
             .name('Bees per corner')
             .onChange((value: number) => setSettings({ beesPerSpawn: value }))
-        animFolder.add( this.settings, 'replanAfter', 1, 10, 1)
-            .name('Replan after N steps')
+        this.addNote(perCorner, 'Bees added at each of the 4 corners on every spawn ' +
+            '(fewer if the way is blocked). Higher = more traffic.')
+
+        // The server uses look ahead, so a bee 2 cells ahead also counts
+        const replan = simFolder.add( this.settings, 'replanAfter', 1, 10, 1)
+            .name('Replan after (steps)')
             .onChange((value: number) => setSettings({ replanAfter: value }))
+        this.addNote(replan, 'Steps a bee stays blocked, with another bee 1 or 2 cells ahead, ' +
+            'before it looks for a new route. Higher = waits longer. ' +
+            'Any bee stuck for 20 steps also looks for one.')
+
         // Step of the simulation, to check the time of the traffic lights
-        animFolder.add( status, 'step').listen().disable()
+        const step = simFolder.add( status, 'step')
+            .name('Current step')
+            .listen().disable()
+        this.addNote(step, 'Steps simulated since the model started (read only).')
     }
 }
 
