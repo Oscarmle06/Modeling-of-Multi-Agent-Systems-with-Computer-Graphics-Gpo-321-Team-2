@@ -2,6 +2,7 @@ from mesa import Model
 from mesa.discrete_space import OrthogonalMooreGrid
 from .agent import *
 import json
+import requests
 import os
 import networkx as nx
 
@@ -200,6 +201,37 @@ class CityModel(Model):
 
         return new_bees
 
+    def send_attempt(self):
+        """
+        Sends the current state of the simulation to the contest API.
+        Returns what was sent and the answer, or the error if the API did not answer.
+        """
+        url = "http://10.49.12.56:5000/api/"
+        endpoint = "validate_attempt"
+
+        data = {
+            "year": 2026,
+            "classroom": 301,
+            "name": "Equipo 2",
+            "current_cars": sum(1 for a in self.agents if isinstance(a, Bee)),
+            "total_arrived": self.total_arrived,
+            "total_spawned": self.total_spawned,
+        }
+
+        headers = {
+            "Content-Type": "application/json"
+        }
+
+        try:
+            response = requests.post(url + endpoint, data=json.dumps(data), headers=headers, timeout=2)
+            print("Request " + "successful" if response.status_code == 200 else "failed", "Status code:", response.status_code)
+            print("Response:", response.json())
+            return {"sent": data, "status": response.status_code, "response": response.json()}
+        except Exception as e:
+            # A failure of the contest API must not stop the simulation
+            print(e)
+            return {"sent": data, "message": "Error validating the attempt", "error": str(e)}
+
     def step(self):
         """
         Advance the model by one step. The bees already in the map move first, so they
@@ -207,6 +239,7 @@ class CityModel(Model):
         spawn_every steps) and they move right away, so they do not wait at the corner.
         The simulation stops (running = False) when no bee can be added at any corner
         for STOP_AFTER_FAILED_SPAWNS spawns in a row.
+        Every 10 steps the state is sent to the contest API (see send_attempt).
         """
         if self.adaptive_lights:
             self.update_lights()
@@ -218,3 +251,5 @@ class CityModel(Model):
             self.failed_spawns = 0 if new_bees else self.failed_spawns + 1
             if self.failed_spawns >= STOP_AFTER_FAILED_SPAWNS:
                 self.running = False
+        if self.steps % 10 == 0:
+            self.send_attempt()
