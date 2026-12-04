@@ -10,6 +10,9 @@ BEE_PENALTY = 10
 # in the same cell looks for another route
 STUCK_AFTER = 20
 
+# The simulation stops after this many spawns in a row where no bee could be added
+STOP_AFTER_FAILED_SPAWNS = 3
+
 # Adaptive lights (CityModel with adaptive_lights=True)
 # A street is jammed when more than JAM_SHARE of its cells have a stopped bee,
 # and at least MIN_STOPPED bees are stopped

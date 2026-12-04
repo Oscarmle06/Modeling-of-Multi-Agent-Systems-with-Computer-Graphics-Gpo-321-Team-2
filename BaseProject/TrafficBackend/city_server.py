@@ -223,12 +223,15 @@ def updateModel():
     if request.method == "GET":
         try:
             # Update the model and return a message to WebGL saying that the model was updated successfully
-            cityModel.step()
-            currentStep += 1
+            # The simulation stops when no more bees can be added (see CityModel.step)
+            if cityModel.running:
+                cityModel.step()
+                currentStep += 1
             return jsonify(
                 {
                     "message": f"Model updated to step {currentStep}.",
                     "currentStep": currentStep,
+                    "finished": not cityModel.running,
                 }
             )
         except Exception as e:
