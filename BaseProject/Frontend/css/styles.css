@@ -68,7 +68,18 @@ canvas {
 
 .lil-gui.autoPlace{
   top: 15vh;
-  right: 5vw;
+  right: 1vw;
+  /* If the window is short, the panel scrolls instead of leaving the screen */
+  max-height: 84vh;
+}
+
+/* Explanation under each control of the panel */
+.lil-gui .controlNote{
+  color: #bdbdbd;
+  line-height: 1.4;
+  padding: 0 var(--padding) 6px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid #424242;
 }
 
 #backButton {
