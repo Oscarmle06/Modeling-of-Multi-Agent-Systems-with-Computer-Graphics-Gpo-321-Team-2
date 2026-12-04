@@ -49,11 +49,11 @@ class APIConnectionScene extends Scene {
             y: 10,
             z: 10,
         },
-        updateDelay: 1000,
+        updateDelay: 20,
         // Steps between bee spawns; must match the server default (10)
         spawnEvery: 10,
-        // Bees created at each corner per spawn; must match the server default (1)
-        beesPerSpawn: 1,
+        // Bees created at each corner per spawn; must match the server default (4)
+        beesPerSpawn: 4,
         // Steps blocked before a bee looks for another route; must match the server default (2)
         replanAfter: 2,
     };
@@ -214,7 +214,8 @@ class APIConnectionScene extends Scene {
         // Ask for the next step in the background, so the drawing never waits for the
         // server. Only one request at a time, whatever the update delay is
         // The server says when the simulation is over (no more bees can be added)
-        if (!this.updating && !status.finished && performance.now() - animation.start >= this.settings.updateDelay) {
+        if (!this.updating && !status.finished
+            && performance.now() - Math.max(animation.start, animation.requested) >= this.settings.updateDelay) {
             this.updating = true;
             update(this, 'cube').finally(() => { this.updating = false; });
         }
@@ -312,6 +313,12 @@ class APIConnectionScene extends Scene {
             .listen().disable()
         this.addNote(finished, 'Turns on when no more bees can be added at any corner. ' +
             'The simulation stops then (read only).')
+
+        const contest = simFolder.add( status, 'contest')
+            .name('Contest API')
+            .listen().disable()
+        this.addNote(contest, 'Answer of the last request sent to the contest, every 10 steps ' +
+            '(read only).')
     }
 }
 

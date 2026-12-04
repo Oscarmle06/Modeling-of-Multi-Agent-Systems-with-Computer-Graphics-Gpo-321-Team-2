@@ -27,9 +27,10 @@ export const mapSize = { width: 0, height: 0 };
 // 3D models, loaded in the main program, by the names of modelFiles in scenery.ts
 export const models: Record<string, Model> = {};
 // Current step of the simulation, shown in the panel
-export const status = { step: 0, finished: false };
-// When the last step arrived and how long the request took (ms), for the animation
-export const animation = { start: 0, took: 0 };
+export const status = { step: 0, finished: false, contest: "" };
+// When the last step arrived and how long the request took (ms), for the animation.
+// requested: when the last request was sent, so a failed request is not repeated at once
+export const animation = { start: 0, took: 0, requested: 0 };
 // The traffic lights of the map, to change their color
 const lights = new Map<string, Object3DProgram>();
 
@@ -318,6 +319,7 @@ export async function update(
 ) {
     try {
         const requestStart = performance.now();
+        animation.requested = requestStart;
         // Send a request to the agent server to update the agent positions
         let response = await fetch(agent_server_uri + "update");
 
@@ -326,6 +328,7 @@ export async function update(
             let result = await response.json();
             status.step = result.currentStep;
             status.finished = result.finished;
+            status.contest = result.contest;
             // Retrieve the updated agent positions
             await getAgents(scene, name);
             await getLights();
