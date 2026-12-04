@@ -19,6 +19,9 @@ mapName = "2026_base.txt"
 cityModel = None
 currentStep = 0
 
+# Page opened in the browser when the server starts
+frontendUrl = os.environ.get("FRONTEND_URL", "http://localhost:5173/?map=2026")
+
 # This application will be used to interact with WebGL
 app = Flask("Traffic example")
 cors = CORS(app, origins=["http://localhost"])
@@ -222,23 +225,12 @@ def updateModel():
                     "message": f"Model updated to step {currentStep}.",
                     "currentStep": currentStep,
                     "finished": not cityModel.running,
+                    "contest": cityModel.last_attempt,
                 }
             )
         except Exception as e:
             print(e)
             return jsonify({"message": "Error during step."}), 500
-
-
-# This route sends the current state of the simulation to the contest API right now
-# (the model also sends it by itself every 10 steps) and returns its answer.
-@app.route("/validate_attempt", methods=["GET"])
-@cross_origin()
-def validateAttempt():
-    if cityModel is None:
-        return jsonify({"message": "No simulation running. Open the frontend first."}), 409
-
-    result = cityModel.send_attempt()
-    return jsonify(result), 502 if "error" in result else 200
 
 
 if __name__ == "__main__":
