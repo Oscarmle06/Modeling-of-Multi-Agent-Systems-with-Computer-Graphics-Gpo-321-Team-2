@@ -4,10 +4,8 @@
 
 import os
 import re
-import json
 import threading
 import webbrowser
-import requests
 from flask import Flask, request, jsonify
 from flask_cors import CORS, cross_origin
 from traffic_base.agent import *
@@ -231,39 +229,16 @@ def updateModel():
             return jsonify({"message": "Error during step."}), 500
 
 
-# This route sends the current state of the simulation to the contest API
-# and returns its answer.
+# This route sends the current state of the simulation to the contest API right now
+# (the model also sends it by itself every 10 steps) and returns its answer.
 @app.route("/validate_attempt", methods=["GET"])
 @cross_origin()
 def validateAttempt():
     if cityModel is None:
         return jsonify({"message": "No simulation running. Open the frontend first."}), 409
 
-    url = "http://10.49.12.56:5000/api/"
-    endpoint = "validate_attempt"
-
-    data = {
-        "year": 2026,
-        "classroom": 301,
-        "name": "Equipo 2",
-        "current_cars": sum(1 for a in cityModel.agents if isinstance(a, Bee)),
-        "total_arrived": cityModel.total_arrived,
-        "total_spawned": cityModel.total_spawned,
-    }
-
-    headers = {
-        "Content-Type": "application/json"
-    }
-
-    try:
-        response = requests.post(url + endpoint, data=json.dumps(data), headers=headers)
-        print("Request " + "successful" if response.status_code == 200 else "failed", "Status code:", response.status_code)
-        print("Response:", response.json())
-        return jsonify({"sent": data, "status": response.status_code, "response": response.json()})
-    except Exception as e:
-        # The data is still shown when the contest API does not answer
-        print(e)
-        return jsonify({"sent": data, "message": "Error validating the attempt", "error": str(e)}), 502
+    result = cityModel.send_attempt()
+    return jsonify(result), 502 if "error" in result else 200
 
 
 if __name__ == "__main__":
