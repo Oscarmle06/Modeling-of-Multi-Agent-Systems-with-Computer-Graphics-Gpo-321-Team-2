@@ -4,6 +4,7 @@
 
 import os
 import re
+import json
 import threading
 import webbrowser
 import requests
@@ -19,15 +20,6 @@ height = 28
 mapName = "2026_base.txt"
 cityModel = None
 currentStep = 0
-
-# Contest API. Change year, classroom and team name here (or with the env vars).
-contestUrl = os.environ.get("CONTEST_API_URL", "http://localhost:5000/api/")
-contestYear = int(os.environ.get("CONTEST_YEAR", "2026"))
-contestClassroom = int(os.environ.get("CONTEST_CLASSROOM", "301"))
-contestTeam = os.environ.get("CONTEST_TEAM", "Equipo 2")
-
-# Page opened in the browser when the server starts
-frontendUrl = os.environ.get("FRONTEND_URL", "http://localhost:5173/?map=2026")
 
 # This application will be used to interact with WebGL
 app = Flask("Traffic example")
@@ -244,19 +236,29 @@ def updateModel():
 @app.route("/validate_attempt", methods=["GET"])
 @cross_origin()
 def validateAttempt():
-    global cityModel
     if cityModel is None:
         return jsonify({"message": "No simulation running. Open the frontend first."}), 409
+
+    url = "http://10.49.12.56:5000/api/"
+    endpoint = "validate_attempt"
+
     data = {
-        "year": contestYear,
-        "classroom": contestClassroom,
-        "name": contestTeam,
+        "year": 2026,
+        "classroom": 301,
+        "name": "Equipo 2",
         "current_cars": sum(1 for a in cityModel.agents if isinstance(a, Bee)),
         "total_arrived": cityModel.total_arrived,
         "total_spawned": cityModel.total_spawned,
     }
+
+    headers = {
+        "Content-Type": "application/json"
+    }
+
     try:
-        response = requests.post(contestUrl + "validate_attempt", json=data, timeout=10)
+        response = requests.post(url + endpoint, data=json.dumps(data), headers=headers)
+        print("Request " + "successful" if response.status_code == 200 else "failed", "Status code:", response.status_code)
+        print("Response:", response.json())
         return jsonify({"sent": data, "status": response.status_code, "response": response.json()})
     except Exception as e:
         # The data is still shown when the contest API does not answer
